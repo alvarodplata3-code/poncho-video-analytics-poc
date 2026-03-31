@@ -1,0 +1,27 @@
+# Configuracion del pipeline de analisis
+
+# Parametros comunes
+pipeline:
+  frame_interval_sec: 2.0
+  opencv_threshold: 0.02
+  skip_triage: true  # Triage Nova filtra <1% despues de OpenCV en camaras fijas
+
+# Parametros por modo
+batch:
+  batch_size: 20  # Optimizado para throughput y costo ($0.81/video 17min)
+
+near_realtime:
+  batch_size: 5   # Optimizado para latencia de alerta (~51s peor caso)
+
+# Modelos de Bedrock
+models:
+  triage: "us.amazon.nova-2-lite-v1:0"
+  analysis: "us.anthropic.claude-sonnet-4-6"
+
+# AWS
+aws:
+  region: "us-east-1"
+  sns_topic_arn: ""  # Configurar para alertas
+
+# Escenario por defecto
+scenario: "descarga_camion"  # o "carga_vehiculos"

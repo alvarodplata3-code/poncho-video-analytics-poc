@@ -1,0 +1,33 @@
+# Models
+*.pt
+*.pth
+*.onnx
+*.bin
+
+# Videos and media (too large for git)
+samples/
+referencias/
+test_frames/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Results (regenerable)
+results/
+
+# IDE
+.vscode/
+.idea/
+
+# Misc
+correo_cliente.txt
+algoritmos.pdf
