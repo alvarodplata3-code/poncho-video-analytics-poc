@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poncho CS - PoC Video Analytics - Informe de Compliance</title>
+    <link rel="icon" href="https://a0.awsstatic.com/libra-css/images/site/fav/favicon.ico">
+    <style>
+        :root {
+            --color-background-primary: #0f1419;
+            --color-background-secondary: #1a1f26;
+            --color-background-tertiary: #242b33;
+            --color-text-primary: #ffffff;
+            --color-text-secondary: #b0b8c1;
+            --color-aws-orange: #ff9900;
+            --color-border: #3d4852;
+        }
+        html, body {
+            background: var(--color-background-primary);
+            margin: 0;
+            padding: 0;
+            font-family: 'Amazon Ember', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            color: var(--color-text-primary);
+        }
+        .header {
+            background: linear-gradient(135deg, #232f3e 0%, #1a252f 100%);
+            padding: 20px 40px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            border-bottom: 3px solid var(--color-aws-orange);
+        }
+        .header img { height: 35px; }
+        .header-text h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 500;
+            color: var(--color-text-primary);
+        }
+        .header-text .subtitle {
+            margin-top: 4px;
+            font-size: 0.9rem;
+            color: var(--color-text-secondary);
+        }
+        .meta-bar {
+            background: var(--color-background-secondary);
+            border-bottom: 1px solid var(--color-border);
+            padding: 12px 40px;
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+        }
+        .meta-bar strong { color: var(--color-text-primary); }
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .summary-card {
+            background: var(--color-background-secondary);
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid var(--color-border);
+        }
+        .summary-card .value {
+            font-size: 2rem;
+            font-weight: 600;
+            color: var(--color-aws-orange);
+        }
+        .summary-card .label {
+            color: var(--color-text-secondary);
+            font-size: 0.9rem;
+            margin-top: 5px;
+        }
+        .section-title {
+            color: var(--color-text-primary);
+            font-size: 1.2rem;
+            margin-top: 40px;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--color-aws-orange);
+        }
+        .table-container {
+            background: var(--color-background-secondary);
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid var(--color-border);
+            overflow-x: auto;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        .data-table th {
+            background: var(--color-background-tertiary);
+            color: var(--color-text-primary);
+            padding: 12px 10px;
+            text-align: left;
+            border: 1px solid var(--color-border);
+            font-weight: 500;
+        }
+        .data-table td {
+            padding: 10px;
+            border: 1px solid var(--color-border);
+            color: var(--color-text-primary);
+            vertical-align: top;
+        }
+        .data-table td.metric-label {
+            font-weight: 500;
+            background: var(--color-background-tertiary);
+            color: var(--color-text-secondary);
+        }
+        .data-table td.center { text-align: center; }
+        .data-table td.mono { font-family: monospace; text-align: right; }
+        .status-tag {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            text-align: center;
+            min-width: 90px;
+        }
+        .status-ok { background: #1a4d1a; color: #90EE90; }
+        .status-fail { background: #4d1a1a; color: #FF6B6B; }
+        .status-novisible { background: #3d3d3d; color: #a0a0a0; }
+        .status-na { background: #242b33; color: #6b7280; }
+        .severity {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.72rem;
+            font-weight: 500;
+        }
+        .sev-critical { background: #4d1a1a; color: #FF6B6B; }
+        .sev-high { background: #4d3d1a; color: #FFA500; }
+        .sev-medium { background: #4d4d1a; color: #FFD700; }
+        .sev-low { background: #1a4d4d; color: #87CEEB; }
+        .alert-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .alert-grid { grid-template-columns: 1fr; }
+        }
+        .alert-column {
+            background: var(--color-background-secondary);
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid var(--color-border);
+        }
+        .alert-column h3 {
+            margin: 0 0 15px 0;
+            color: var(--color-text-primary);
+            font-size: 1rem;
+            font-weight: 500;
+        }
+        .alert-card {
+            background: var(--color-background-tertiary);
+            border-left: 4px solid #FF6B6B;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+        }
+        .alert-card .alert-id {
+            color: #FF6B6B;
+            font-weight: 600;
+            font-size: 0.85rem;
+            margin-bottom: 4px;
+        }
+        .alert-card .alert-desc {
+            color: var(--color-text-secondary);
+            font-size: 0.85rem;
+            line-height: 1.4;
+        }
+        .phase-card {
+            background: var(--color-background-secondary);
+            border-radius: 8px;
+            padding: 20px;
+            border: 1px solid var(--color-border);
+            margin-bottom: 15px;
+        }
+        .phase-card h3 {
+            margin: 0 0 12px 0;
+            color: var(--color-aws-orange);
+            font-size: 1rem;
+            font-weight: 500;
+        }
+        .phase-flow {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+        .phase-step {
+            background: var(--color-background-tertiary);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 10px 15px;
+            font-size: 0.85rem;
+            color: var(--color-text-primary);
+        }
+        .phase-step .phase-name {
+            color: var(--color-aws-orange);
+            font-weight: 500;
+            display: block;
+            margin-bottom: 3px;
+        }
+        .phase-step .phase-time {
+            color: var(--color-text-secondary);
+            font-size: 0.78rem;
+        }
+        .phase-arrow {
+            color: var(--color-aws-orange);
+            font-weight: bold;
+        }
+        .note-box {
+            background: var(--color-background-secondary);
+            border-left: 4px solid var(--color-aws-orange);
+            border-radius: 4px;
+            padding: 12px 18px;
+            margin-top: 15px;
+            font-size: 0.88rem;
+            color: var(--color-text-secondary);
+            line-height: 1.5;
+        }
+        .note-box strong { color: var(--color-text-primary); }
+        .config-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+        }
+        .config-item {
+            background: var(--color-background-tertiary);
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 15px;
+        }
+        .config-item .config-label {
+            color: var(--color-text-secondary);
+            font-size: 0.8rem;
+            margin-bottom: 5px;
+        }
+        .config-item .config-value {
+            color: var(--color-text-primary);
+            font-family: monospace;
+            font-size: 0.9rem;
+        }
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: var(--color-text-secondary);
+            font-size: 0.8rem;
+            border-top: 1px solid var(--color-border);
+            margin-top: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <img src="https://a0.awsstatic.com/libra-css/images/logos/aws_smile-header-desktop-en-white_59x35.png" alt="AWS Logo">
+        <div class="header-text">
+            <h1>Poncho CS - PoC Video Analytics - Informe de Compliance</h1>
+            <div class="subtitle">Análisis Automatizado de Descargas de Combustible en Estaciones YPF</div>
+        </div>
+    </div>
+    <div class="meta-bar">
+        <div><strong>Cliente:</strong> Grupo Most (Poncho Compliance Solutions)</div>
+        <div><strong>Fecha:</strong> Abril 2026</div>
+        <div><strong>Autor:</strong> Alvaro Plata (SA), AWS</div>
+    </div>
+    <div class="container">
+        <h2 class="section-title" style="margin-top: 10px;">Resumen Ejecutivo</h2>
+        <div class="summary-cards">
+            <div class="summary-card"><div class="value">2</div><div class="label">Videos Analizados</div></div>
+            <div class="summary-card"><div class="value">170 min</div><div class="label">Duración Total (2h 50m)</div></div>
+            <div class="summary-card"><div class="value">1,359</div><div class="label">Frames Procesados</div></div>
+            <div class="summary-card"><div class="value">$16.73</div><div class="label">Costo Total (USD)</div></div>
+            <div class="summary-card"><div class="value">45.5 min</div><div class="label">Tiempo de Procesamiento</div></div>
+            <div class="summary-card"><div class="value">0</div><div class="label">Errores de API</div></div>
+        </div>
+
+        <h2 class="section-title">Resultados por Estación - Comparación</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Métrica</th>
+                        <th>Estación APIES 00084 (CF16)</th>
+                        <th>Estación APIES 30548 (CF13)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td class="metric-label">Tipo de Cámara</td><td>Vista exterior / calle</td><td>Vista cenital / superior</td></tr>
+                    <tr><td class="metric-label">Duración del Video</td><td class="mono">75.9 min</td><td class="mono">94.3 min</td></tr>
+                    <tr><td class="metric-label">Frames Extraídos</td><td class="mono">2,279</td><td class="mono">2,831</td></tr>
+                    <tr><td class="metric-label">Filtrados por OpenCV</td><td class="mono">1,515 (66%)</td><td class="mono">2,236 (79%)</td></tr>
+                    <tr><td class="metric-label">Frames Analizados</td><td class="mono">764</td><td class="mono">595</td></tr>
+                    <tr><td class="metric-label">Lotes a Claude</td><td class="mono">153</td><td class="mono">119</td></tr>
+                    <tr><td class="metric-label">Tiempo de Procesamiento</td><td class="mono">26.0 min</td><td class="mono">19.5 min</td></tr>
+                    <tr><td class="metric-label">Latencia Promedio Claude</td><td class="mono">45.4 s</td><td class="mono">41.6 s</td></tr>
+                    <tr><td class="metric-label">Costo</td><td class="mono">$9.41</td><td class="mono">$7.32</td></tr>
+                    <tr><td class="metric-label">Score de Compliance</td><td class="mono" style="color:#FF6B6B;">22%</td><td class="mono" style="color:#FFA500;">35%</td></tr>
+                    <tr><td class="metric-label">Alertas Críticas</td><td class="mono">8</td><td class="mono">5</td></tr>
+                    <tr><td class="metric-label">Errores de API</td><td class="mono">0</td><td class="mono">0</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2 class="section-title">Resultados por Check</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:60px;">ID</th>
+                        <th>Check</th>
+                        <th style="width:100px;">Severidad</th>
+                        <th style="width:140px;">APIES 00084</th>
+                        <th style="width:140px;">APIES 30548</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td class="center">DC01</td><td>Luces encendidas en zona de despacho</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td></tr>
+                    <tr><td class="center">DC02</td><td>Uso de celular en playa</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC03</td><td>Operario habilita el sector de descarga</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC04</td><td>Desplazamiento sobre / debajo mangueras</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC05</td><td>Colocación de guantes</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td></tr>
+                    <tr><td class="center">DC06</td><td>Tiempo de espera del playero</td><td><span class="severity sev-medium">Media</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC07</td><td>Camión y cisterna calzados con tacos</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td></tr>
+                    <tr><td class="center">DC08</td><td>Uso de EPP completo</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC09</td><td>Tambor y baldes de material absorbente</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td></tr>
+                    <tr><td class="center">DC10</td><td>Extinguidor junto a bolsa amarilla</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC11</td><td>Conos en perímetro</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC12</td><td>Colocación manguera depósito suelo</td><td><span class="severity sev-medium">Media</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC13</td><td>Manguera conectada al camión</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC14</td><td>Operario con casco y guantes (EPP)</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC15</td><td>Pruebas de combustible realizadas</td><td><span class="severity sev-high">Alta</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td></tr>
+                    <tr><td class="center">DC16</td><td>Pruebas tiradas en rejilla del suelo</td><td><span class="severity sev-medium">Media</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td></tr>
+                    <tr><td class="center">DC17</td><td>Cliente fumando</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td></tr>
+                    <tr><td class="center">DC18</td><td>Tiempo total del proceso de descarga</td><td><span class="severity sev-low">Baja</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td><td class="center"><span class="status-tag status-ok">Cumple</span></td></tr>
+                    <tr><td class="center">DC19</td><td>Cartelería cercana al vallado</td><td><span class="severity sev-medium">Media</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td></tr>
+                    <tr><td class="center">DC20</td><td>Camión en sentido de escape</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-fail">No Cumple</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td></tr>
+                    <tr><td class="center">DC21</td><td>Manguera recuperación de vapor con conexión a tierra</td><td><span class="severity sev-critical">Crítica</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td><td class="center"><span class="status-tag status-novisible">No Visible</span></td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2 class="section-title">Detalle de Alertas Críticas</h2>
+        <div class="alert-grid">
+            <div class="alert-column">
+                <h3>Estación APIES 00084 - 8 Alertas Críticas</h3>
+                <div class="alert-card"><div class="alert-id">DC07 - Calzas del Camión</div><div class="alert-desc">No se observan tacos o calzas bajo las ruedas del camión cisterna.</div></div>
+                <div class="alert-card"><div class="alert-id">DC20 - Sentido de Escape</div><div class="alert-desc">Camión no posicionado en sentido de escape (cabina hacia el interior).</div></div>
+                <div class="alert-card"><div class="alert-id">DC08 - EPP Incompleto</div><div class="alert-desc">Operarios sin EPP completo (sin casco de seguridad).</div></div>
+                <div class="alert-card"><div class="alert-id">DC14 - Operario Sin EPP</div><div class="alert-desc">Operario de estación sin casco ni guantes visibles.</div></div>
+                <div class="alert-card"><div class="alert-id">DC10 - Bolsa de Emergencia</div><div class="alert-desc">Extintores presentes pero sin bolsa amarilla de emergencia.</div></div>
+                <div class="alert-card"><div class="alert-id">DC04 - Tránsito sobre Mangueras</div><div class="alert-desc">Personal y peatones caminando sobre mangueras de descarga.</div></div>
+                <div class="alert-card"><div class="alert-id">DC02 - Uso de Celular</div><div class="alert-desc">Operario observado sosteniendo lo que parece ser un dispositivo móvil (t=17:46).</div></div>
+                <div class="alert-card"><div class="alert-id">DC17 - Persona No Identificada</div><div class="alert-desc">Persona no identificada en zona de descarga con actividad sospechosa.</div></div>
+            </div>
+            <div class="alert-column">
+                <h3>Estación APIES 30548 - 5 Alertas Críticas</h3>
+                <div class="alert-card"><div class="alert-id">DC08 - EPP Incompleto</div><div class="alert-desc">Operario de estación (chaleco naranja) sin casco de seguridad.</div></div>
+                <div class="alert-card"><div class="alert-id">DC14 - Operario Sin Casco</div><div class="alert-desc">Operario de estación sin casco; chofer del camión sí cumple con casco amarillo.</div></div>
+                <div class="alert-card"><div class="alert-id">DC04 - Posición sobre Mangueras</div><div class="alert-desc">Operario posicionado sobre mangueras durante la conexión.</div></div>
+                <div class="alert-card"><div class="alert-id">DC10 - Bolsa de Emergencia</div><div class="alert-desc">Extintor presente pero sin bolsa amarilla de emergencia.</div></div>
+                <div class="alert-card"><div class="alert-id">DC02 - Posible Celular</div><div class="alert-desc">Operario parece sostener objeto rectangular blanco (posible teléfono, t=12:36).</div></div>
+            </div>
+        </div>
+
+        <h2 class="section-title">Detección de Fases del Proceso</h2>
+        <div class="phase-card">
+            <h3>APIES 00084 (CF16 - Vista Exterior)</h3>
+            <div class="phase-flow">
+                <div class="phase-step"><span class="phase-name">Conexión</span><span class="phase-time">0 - 35 s</span></div>
+                <span class="phase-arrow">&rarr;</span>
+                <div class="phase-step"><span class="phase-name">Descarga Activa</span><span class="phase-time">38 s - 4480 s</span></div>
+                <span class="phase-arrow">&rarr;</span>
+                <div class="phase-step"><span class="phase-name">Sin Actividad</span><span class="phase-time">4480 s - 4557 s (camión se retiró)</span></div>
+            </div>
+        </div>
+        <div class="phase-card">
+            <h3>APIES 30548 (CF13 - Vista Cenital)</h3>
+            <div class="phase-flow">
+                <div class="phase-step"><span class="phase-name">Preparación</span><span class="phase-time">0 - 37 s</span></div>
+                <span class="phase-arrow">&rarr;</span>
+                <div class="phase-step"><span class="phase-name">Conexión</span><span class="phase-time">38 - 160 s</span></div>
+                <span class="phase-arrow">&rarr;</span>
+                <div class="phase-step"><span class="phase-name">Descarga Activa</span><span class="phase-time">160 s - 5300 s</span></div>
+                <span class="phase-arrow">&rarr;</span>
+                <div class="phase-step"><span class="phase-name">Preparación / Limpieza</span><span class="phase-time">5300 s - 5660 s (desconexión y limpieza)</span></div>
+            </div>
+        </div>
+
+        <h2 class="section-title">Análisis de Complementariedad de Cámaras</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Categoría de Check</th>
+                        <th>CF16 (Exterior)</th>
+                        <th>CF13 (Cenital)</th>
+                        <th>Mejor Cámara</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Posición del camión / escape</td><td>Evaluable</td><td>No visible</td><td class="center"><span class="severity sev-low">CF16</span></td></tr>
+                    <tr><td>Placa hazmat</td><td>Visible</td><td>Parcialmente visible</td><td class="center"><span class="severity sev-low">CF16</span></td></tr>
+                    <tr><td>Conos / perímetro de seguridad</td><td>Vista completa</td><td>Vista limitada</td><td class="center"><span class="severity sev-low">CF16</span></td></tr>
+                    <tr><td>Peatones en zona</td><td>Vista completa</td><td>Vista limitada</td><td class="center"><span class="severity sev-low">CF16</span></td></tr>
+                    <tr><td>Detalle de EPP (casco, guantes)</td><td>A distancia</td><td>Primer plano</td><td class="center"><span class="severity sev-medium">CF13</span></td></tr>
+                    <tr><td>Conexiones de manguera</td><td>Parcialmente visible</td><td>Vista clara</td><td class="center"><span class="severity sev-medium">CF13</span></td></tr>
+                    <tr><td>Bocas de tanque subterráneo</td><td>A distancia</td><td>Vista clara</td><td class="center"><span class="severity sev-medium">CF13</span></td></tr>
+                    <tr><td>Pruebas de calidad de combustible</td><td>No visible</td><td>Visible</td><td class="center"><span class="severity sev-medium">CF13</span></td></tr>
+                    <tr><td>Extintor</td><td>Visible</td><td>Visible</td><td class="center"><span class="severity sev-high">Ambas</span></td></tr>
+                    <tr><td>Uso de celular</td><td>Detectable</td><td>Detectable</td><td class="center"><span class="severity sev-high">Ambas</span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="note-box"><strong>Conclusión:</strong> Ambas cámaras son complementarias. CF16 (exterior) aporta contexto espacial y seguridad perimetral, mientras que CF13 (cenital) aporta detalle de EPP y operaciones técnicas. Se recomienda mantener ambos ángulos en despliegues productivos.</div>
+
+        <h2 class="section-title">Proyección de Costos</h2>
+        <div class="table-container">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Etapa</th>
+                        <th class="center">Estaciones</th>
+                        <th class="center">Descargas / Mes</th>
+                        <th class="center">Costo / Descarga</th>
+                        <th class="center">Costo Mensual</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Etapa 1 - CABA + Buenos Aires</td><td class="center">90</td><td class="center">360</td><td class="center">~$8.37</td><td class="mono" style="color:#ff9900;">~$3,013</td></tr>
+                    <tr><td>Etapa 2 - Nacional (propias)</td><td class="center">130</td><td class="center">520</td><td class="center">~$8.37</td><td class="mono" style="color:#ff9900;">~$4,352</td></tr>
+                    <tr><td>Etapa 3 - Nacional (abanderadas)</td><td class="center">1,500</td><td class="center">6,000</td><td class="center">~$8.37</td><td class="mono" style="color:#ff9900;">~$50,220</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="note-box"><strong>Nota:</strong> Costo por descarga = promedio de $9.41 + $7.32 = $8.37 USD. Con el tier Flex de Amazon Bedrock (50% de descuento para procesamiento batch), los costos podrían reducirse a aproximadamente $4.19 por descarga, con los correspondientes ahorros en las tres etapas proyectadas.</div>
+
+        <h2 class="section-title">Configuración Técnica</h2>
+        <div class="config-grid">
+            <div class="config-item"><div class="config-label">Modelo</div><div class="config-value">Claude Sonnet 4.6<br>(us.anthropic.claude-sonnet-4-6)</div></div>
+            <div class="config-item"><div class="config-label">Intervalo entre Frames</div><div class="config-value">2 segundos</div></div>
+            <div class="config-item"><div class="config-label">Tamaño de Lote</div><div class="config-value">5 frames por llamada a Claude</div></div>
+            <div class="config-item"><div class="config-label">Umbral OpenCV</div><div class="config-value">0.03</div></div>
+            <div class="config-item"><div class="config-label">Triage</div><div class="config-value">Deshabilitado (skip_triage=True)</div></div>
+            <div class="config-item"><div class="config-label">Concurrencia</div><div class="config-value">5 workers paralelos</div></div>
+            <div class="config-item"><div class="config-label">Región AWS</div><div class="config-value">us-east-1</div></div>
+        </div>
+    </div>
+    <div class="footer">
+        <p>Amazon Confidential | Poncho CS Video Analytics PoC | Abril 2026</p>
+    </div>
+</body>
+</html>

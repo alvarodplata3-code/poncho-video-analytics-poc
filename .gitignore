@@ -28,6 +28,10 @@ results/
 .vscode/
 .idea/
 
-# Misc
+# Internal / sensitive
+memory.md
 correo_cliente.txt
 algoritmos.pdf
+docs/Correo_PoC_Poncho_CS.html
+docs/GUIA_DEMO_CLIENTE.md
+docs/screenshots/

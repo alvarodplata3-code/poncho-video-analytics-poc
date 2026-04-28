@@ -33,6 +33,8 @@ def get_frame_image(video_path, timestamp, width=640):
 
 def fmt_time(seconds):
     """Formatea segundos como MM:SS."""
+    if isinstance(seconds, str):
+        return seconds
     m, s = divmod(int(seconds), 60)
     return f"{m:02d}:{s:02d}"
 
@@ -138,13 +140,15 @@ with st.sidebar:
     scenario = st.selectbox("Escenario", ["descarga_camion", "carga_vehiculos"],
                             format_func=lambda x: "Descarga de Camion Cisterna" if x == "descarga_camion" else "Carga de Vehiculos")
     frame_interval = st.slider("Intervalo entre frames (seg)", 1.0, 10.0, 2.0, 0.5)
-    opencv_threshold = st.slider("Umbral cambio OpenCV", 0.01, 0.10, 0.02, 0.01)
+    opencv_threshold = st.slider("Umbral cambio OpenCV", 0.01, 0.10, 0.03, 0.01)
 
     if mode == "Near Real-Time":
         batch_size = st.slider("Frames por lote (Claude)", 1, 20, 5,
                                help="Near RT: lotes pequenos = alertas mas rapidas")
         yolo_conf = st.slider("Confianza Deteccion", 0.10, 0.50, 0.25, 0.05,
                               help="Umbral minimo de confianza para bounding boxes")
+        enable_dino = st.checkbox("Activar Grounding DINO", value=True,
+                                  help="Desactivar para video fluido sin bounding boxes")
         speed = st.select_slider("Velocidad de reproduccion", options=[1, 2, 5, 10, "Max"], value=1,
                                  help="1x = tiempo real, Max = lo mas rapido posible")
     else:
@@ -279,7 +283,7 @@ def render_batch_results(report):
         st.markdown("### Detalle por Lote")
         for i, analysis in enumerate(report.analisis):
             has_v = any(c.status == CheckStatus.NO_CUMPLE for c in analysis.checks)
-            label = f"Lote {i+1} | t={analysis.timestamp_inicio:.1f}s - {analysis.timestamp_fin:.1f}s"
+            label = f"Lote {i+1} | t={fmt_time(analysis.timestamp_inicio)} - {fmt_time(analysis.timestamp_fin)}"
             if has_v:
                 label += " [VIOLACIONES]"
             with st.expander(label, expanded=False):
@@ -355,18 +359,25 @@ if uploaded:
 
         if st.button("Iniciar Monitoreo en Vivo", type="primary", use_container_width=True):
             from src.detector import detect_and_draw, load_model
-            from src.phases import PHASES, detect_phase, get_active_checks
+            from src.phases import PHASES, get_active_checks
             from concurrent.futures import ThreadPoolExecutor, Future
 
             events = []
             all_analyses = []
             check_map = {}
+            check_worst = {}  # worst status per check across entire session
             wall_start = time.time()
             batch_frames = []
-            pending = [None]  # mutable wrapper for closure
-            executor = ThreadPoolExecutor(max_workers=1)
+            batch_wall_times = {}  # batch_num -> wall_time_sent
+            pending_futures = []  # list of (future, batch_num) - multiple concurrent
+            executor = ThreadPoolExecutor(max_workers=3)
             current_phase = [0]  # mutable wrapper
             phase_history = []  # (time, phase_idx) for Gantt
+
+            # Incremental log file - survives crashes
+            from datetime import datetime
+            import json as _json
+            _log_path = f"results/nrt_log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jsonl"
             alert_times = []  # camera times when alerts fired
             check_timeline = {}  # check_id -> [(time, status_str)] for Gantt segments
 
@@ -399,7 +410,7 @@ if uploaded:
                     </div>""", unsafe_allow_html=True)
 
             def update_score():
-                evaluated = [c for c in check_map.values() if c.status in (CheckStatus.CUMPLE, CheckStatus.NO_CUMPLE)]
+                evaluated = [c for c in check_worst.values() if c.status in (CheckStatus.CUMPLE, CheckStatus.NO_CUMPLE)]
                 if not evaluated:
                     return
                 cumple = sum(1 for c in evaluated if c.status == CheckStatus.CUMPLE)
@@ -425,8 +436,10 @@ if uploaded:
                         elif c.status == CheckStatus.NO_CUMPLE:
                             color = "rojo" if c.severidad.value in ("critica", "alta") else "amarillo"
                             status = "No cumple"
+                        elif c.status == CheckStatus.NO_APLICA:
+                            color, status = "gris", "No aplica"
                         else:
-                            color, status = "verde", "No visible"
+                            color, status = "gris", "No visible"
                         evidence = f' - {c.evidencia}' if c.evidencia and c.status == CheckStatus.NO_CUMPLE else ''
                         html += f'<div class="semaphore-card sem-{color}" style="padding:6px 10px; margin:2px 0;"><span class="dot dot-{color}"></span><strong>{cid}</strong> {chk["nombre"]}<br/><small style="color:#94a3b8;">[{status}]{evidence}</small></div>'
                     elif is_active:
@@ -574,50 +587,85 @@ body{{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemF
                 return analysis, time.time() - t0
 
             def check_claude_result():
-                """Check if background Claude call finished."""
-                if pending[0] is None or not pending[0].done():
-                    return
-                try:
-                    analysis, bedrock_time = pending[0].result()
-                    all_analyses.append(analysis)
+                """Check if any background Claude call finished."""
+                completed = [i for i, (fut, bn) in enumerate(pending_futures) if fut.done()]
+                for i in sorted(completed, reverse=True):
+                    fut, bn = pending_futures.pop(i)
+                    try:
+                        analysis, bedrock_time = fut.result()
+                        all_analyses.append(analysis)
 
-                    # Update phase from Claude's determination
-                    fase_map = {"llegada": 0, "preparacion": 1, "conexion": 2, "descarga_activa": 3}
-                    claude_phase = fase_map.get(analysis.fase, -1)
-                    if claude_phase > current_phase[0]:
-                        current_phase[0] = claude_phase
-                        add_event(time.time() - wall_start,
-                                  f"Claude: Fase '{analysis.fase}' - {analysis.fase_justificacion}", "info")
+                        video_t = analysis.timestamp_fin
+                        fase_map = {"llegada": 0, "preparacion": 1, "conexion": 2, "descarga_activa": 3}
+                        claude_phase = fase_map.get(analysis.fase, -1)
+                        if claude_phase > current_phase[0]:
+                            current_phase[0] = claude_phase
+                            add_event(video_t, f"Claude: Fase '{analysis.fase}' - {analysis.fase_justificacion}", "info")
 
-                    for check in analysis.checks:
-                        if check.status in (CheckStatus.CUMPLE, CheckStatus.NO_CUMPLE):
-                            check_map[check.check_id] = check
-                            cid = check.check_id
-                            status_str = check.status.value if hasattr(check.status, 'value') else str(check.status)
-                            prev = check_timeline.get(cid, [])
-                            if not prev or prev[-1][1] != status_str:
-                                check_timeline[cid] = prev + [(time.time() - wall_start, status_str)]
-                    violations = [c for c in analysis.checks if c.status == CheckStatus.NO_CUMPLE]
-                    cam_t = time.time() - wall_start
-                    if violations:
-                        for v in violations:
-                            add_event(cam_t, f"ALERTA: {v.check_id} - {v.nombre} ({v.evidencia[:60]})", "alert")
-                    else:
-                        add_event(cam_t, f"Claude OK [{analysis.fase}] - {bedrock_time:.1f}s", "ok")
-                    update_timers(cam_t, cam_t, bedrock_time)
-                    update_score()
-                    update_semaphores()
-                    update_log()
-                except Exception as e:
-                    add_event(time.time() - wall_start, f"Error Claude: {str(e)[:80]}", "alert")
-                    update_log()
-                pending[0] = None
+                        for check in analysis.checks:
+                            prev_check = check_map.get(check.check_id)
+                            if check.status in (CheckStatus.CUMPLE, CheckStatus.NO_CUMPLE):
+                                check_map[check.check_id] = check
+                                if check.status == CheckStatus.NO_CUMPLE:
+                                    check_worst[check.check_id] = check
+                                elif check.check_id not in check_worst:
+                                    check_worst[check.check_id] = check
+                                cid = check.check_id
+                                status_str = check.status.value if hasattr(check.status, 'value') else str(check.status)
+                                prev = check_timeline.get(cid, [])
+                                if not prev or prev[-1][1] != status_str:
+                                    check_timeline[cid] = prev + [(video_t, status_str)]
+                                if check.status == CheckStatus.NO_CUMPLE and (
+                                    not prev_check or prev_check.status != CheckStatus.NO_CUMPLE):
+                                    add_event(video_t, f"ALERTA: {check.check_id} - {check.nombre} ({check.evidencia[:150]})", "alert")
+                                if check.status == CheckStatus.CUMPLE and prev_check and prev_check.status == CheckStatus.NO_CUMPLE:
+                                    add_event(video_t, f"CORREGIDO: {check.check_id} - {check.nombre}", "ok")
+                            elif check.check_id not in check_map or check_map[check.check_id].status in (CheckStatus.NO_VISIBLE, CheckStatus.NO_APLICA):
+                                check_map[check.check_id] = check
 
-            # --- Cargar modelo Grounding DINO ---
-            add_event(0, "Cargando modelo Grounding DINO...", "info")
-            update_log()
-            load_model()
-            add_event(0, "Grounding DINO listo - iniciando streaming", "ok")
+                        if not any(c.status == CheckStatus.NO_CUMPLE for c in analysis.checks):
+                            add_event(video_t, f"Claude OK [{analysis.fase}] - {bedrock_time:.1f}s", "ok")
+
+                        wall_t = time.time() - wall_start
+                        send_time = batch_wall_times.get(bn, wall_t - bedrock_time)
+                        real_latency = wall_t - send_time
+                        update_timers(video_t, wall_t, real_latency)
+                        update_score()
+                        update_semaphores()
+                        update_log()
+
+                        try:
+                            log_entry = {
+                                "batch": bn,
+                                "video_t_start": fmt_time(analysis.timestamp_inicio),
+                                "video_t_end": fmt_time(analysis.timestamp_fin),
+                                "wall_t_sent": fmt_time(batch_wall_times.get(bn, 0)),
+                                "wall_t_received": fmt_time(wall_t),
+                                "claude_latency_s": round(bedrock_time, 1),
+                                "real_alert_latency_s": round(real_latency, 1),
+                                "fase": analysis.fase,
+                                "checks": [
+                                    {"id": c.check_id, "status": c.status.value,
+                                     "confianza": c.confianza, "evidencia": c.evidencia[:200]}
+                                    for c in analysis.checks
+                                ],
+                            }
+                            with open(_log_path, "a") as _lf:
+                                _lf.write(_json.dumps(log_entry, ensure_ascii=False) + "\n")
+                        except Exception:
+                            pass
+                    except Exception as e:
+                        add_event(time.time() - wall_start, f"Error Claude: {str(e)[:80]}", "alert")
+                        update_log()
+
+            # --- Cargar modelo Grounding DINO (si está activado) ---
+            if enable_dino:
+                add_event(0, "Cargando modelo Grounding DINO...", "info")
+                update_log()
+                load_model()
+                add_event(0, "Grounding DINO listo - iniciando streaming", "ok")
+            else:
+                add_event(0, "Grounding DINO desactivado - video fluido sin bounding boxes", "info")
             update_log()
             update_semaphores()  # Show all 21 checks as "Pendiente" from start
 
@@ -632,6 +680,10 @@ body{{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemF
             prev_hist = None
             last_dets = []  # persist bounding boxes between DINO runs
             display_every = max(1, int(fps * 0.1))  # show ~10fps of video
+            if speed == "Max":
+                display_every = max(1, int(fps * 0.5))  # show ~2fps for max speed
+            elif isinstance(speed, int) and speed >= 5:
+                display_every = max(1, int(fps * 0.3))  # show ~3fps for fast speeds
             pbar = progress_ph.progress(0)
 
             add_event(0, f"Video: {fmt_time(video_duration)} | {fps:.0f}fps | DINO cada {frame_interval}s", "info")
@@ -645,25 +697,22 @@ body{{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemF
                 frame_idx += 1
                 camera_t = frame_idx / fps
 
-                # --- Display: run DINO + show frame ---
+                # --- Display: run DINO (if enabled) + show frame ---
                 if frame_idx % display_every == 0:
-                    annotated, dets = detect_and_draw(frame, conf=yolo_conf)
-                    last_dets = dets
-                    display_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+                    if enable_dino:
+                        annotated, dets = detect_and_draw(frame, conf=yolo_conf)
+                        last_dets = dets
+                        display_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+                    else:
+                        dets = []
+                        display_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                     frame_placeholder.image(display_rgb, use_container_width=True)
                     elapsed = time.time() - wall_start
                     update_timers(camera_t, elapsed)
                     update_det_count(len(dets))
                     pbar.progress(min(frame_idx / total_frames, 1.0))
 
-                    # --- Phase detection from DINO ---
-                    new_phase = detect_phase(dets, current_phase[0])
-                    if new_phase > current_phase[0]:
-                        current_phase[0] = new_phase
-                        p = PHASES[new_phase]
-                        add_event(camera_t, f"Fase: {p['nombre']} - checks activos: {', '.join(p['checks'])}", "info")
-                        update_log()
-                        update_semaphores()
+                    # Phase is determined exclusively by Claude (see batch handler above)
                     if not phase_history or phase_history[-1][1] != current_phase[0]:
                         phase_history.append((camera_t, current_phase[0]))
 
@@ -685,52 +734,60 @@ body{{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemF
                 if frame_idx % frame_skip != 0:
                     continue
 
-                # Filtro OpenCV
+                # Filtro OpenCV (pixel diff - same as batch mode)
                 gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-                hist = cv2.calcHist([gray], [0], None, [256], [0, 256])
-                hist = cv2.normalize(hist, hist).flatten()
+                passed_opencv = True
                 if prev_hist is not None:
-                    diff = cv2.compareHist(prev_hist, hist, cv2.HISTCMP_BHATTACHARYYA)
-                    if diff < opencv_threshold:
-                        prev_hist = hist
-                        continue
-                prev_hist = hist
+                    diff = cv2.absdiff(prev_hist, gray)
+                    _, thresh = cv2.threshold(diff, 25, 255, cv2.THRESH_BINARY)
+                    change_ratio = cv2.countNonZero(thresh) / (gray.shape[0] * gray.shape[1])
+                    if change_ratio < opencv_threshold:
+                        passed_opencv = False
+                prev_hist = gray
+
+                # Heartbeat: force at least 1 frame every 120s of video regardless of OpenCV
+                last_captured_t = batch_frames[-1][1] if batch_frames else (all_analyses[-1].timestamp_fin if all_analyses else 0)
+                heartbeat_due = (camera_t - last_captured_t) >= 120
+
+                if not passed_opencv and not heartbeat_due:
+                    continue
 
                 # --- DINO already ran in display block, just accumulate for Claude ---
 
                 # --- Acumular frame para Claude (solo si no hay batch pendiente) ---
                 batch_frames.append((frame_idx, camera_t, frame))
 
-                if len(batch_frames) >= batch_size and pending[0] is None:
+                # Send batch when: enough frames OR 60s of video without sending
+                time_since_last = camera_t - (batch_frames[0][1] if batch_frames else camera_t)
+                should_send = (len(batch_frames) >= batch_size) or (len(batch_frames) >= 2 and time_since_last >= 30)
+                if should_send and len(pending_futures) < 3:  # max 3 concurrent
                     batch_num += 1
+                    batch_wall_times[batch_num] = time.time() - wall_start
                     add_event(camera_t, f"Lote {batch_num}: enviando {len(batch_frames)} frames a Claude...", "info")
                     update_log()
-                    pending[0] = executor.submit(
+                    fut = executor.submit(
                         run_claude_batch, list(batch_frames), scenario, region
                     )
+                    pending_futures.append((fut, batch_num))
                     batch_frames = []
 
             cap.release()
 
-            # Esperar ultimo batch de Claude
-            if pending[0] and not pending[0].done():
-                add_event(video_duration, "Esperando ultimo resultado de Claude...", "info")
-                update_log()
-                pending[0].result()
-                check_claude_result()
-
-            if batch_frames and pending[0] is None:
+            # Send remaining frames
+            if batch_frames and len(pending_futures) < 3:
                 batch_num += 1
-                try:
-                    analysis, _ = run_claude_batch(batch_frames, scenario, region)
-                    all_analyses.append(analysis)
-                    for check in analysis.checks:
-                        if check.status in (CheckStatus.CUMPLE, CheckStatus.NO_CUMPLE):
-                            check_map[check.check_id] = check
-                    update_score()
-                    update_semaphores()
-                except Exception:
-                    pass
+                batch_wall_times[batch_num] = time.time() - wall_start
+                fut = executor.submit(run_claude_batch, list(batch_frames), scenario, region)
+                pending_futures.append((fut, batch_num))
+                batch_frames = []
+
+            # Wait for all pending Claude calls
+            if pending_futures:
+                add_event(video_duration, f"Esperando {len(pending_futures)} resultado(s) de Claude...", "info")
+                update_log()
+                for fut, bn in pending_futures:
+                    fut.result()
+                check_claude_result()
 
             executor.shutdown(wait=False)
             total_wall = time.time() - wall_start
@@ -739,6 +796,67 @@ body{{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemF
             update_log()
             pbar.progress(1.0)
             update_gantt(video_duration)  # Final Gantt update
+
+            # --- Save detailed session log ---
+            import json as _json
+            from datetime import datetime
+            log_data = {
+                "session": {
+                    "timestamp": datetime.now().isoformat(),
+                    "video_file": uploaded.name,
+                    "video_duration_s": round(video_duration, 1),
+                    "mode": "near_realtime",
+                    "config": {
+                        "frame_interval": frame_interval,
+                        "batch_size": batch_size,
+                        "opencv_threshold": opencv_threshold,
+                        "enable_dino": enable_dino,
+                        "speed": str(speed),
+                        "scenario": scenario,
+                        "region": region,
+                    },
+                },
+                "metrics": {
+                    "total_frames": frame_idx,
+                    "frames_to_claude": sum(len(a.frame_ids) for a in all_analyses),
+                    "batches": batch_num,
+                    "wall_time_s": round(total_wall, 1),
+                    "avg_claude_latency_s": round(sum(a.api_latency_seg for a in all_analyses) / max(len(all_analyses), 1), 1),
+                    "errors": 0,
+                },
+                "events": [(fmt_time(t), msg, lvl) for t, msg, lvl in events],
+                "check_final_state": {
+                    cid: {"status": c.status.value, "evidencia": c.evidencia}
+                    for cid, c in check_map.items()
+                },
+                "check_timeline": {
+                    cid: [(fmt_time(t), s) for t, s in entries]
+                    for cid, entries in check_timeline.items()
+                },
+                "analyses": [
+                    {
+                        "batch": i + 1,
+                        "video_t_start": fmt_time(a.timestamp_inicio),
+                        "video_t_end": fmt_time(a.timestamp_fin),
+                        "wall_t_sent": fmt_time(batch_wall_times.get(i + 1, 0)),
+                        "wall_t_received": fmt_time(batch_wall_times.get(i + 1, 0) + a.api_latency_seg),
+                        "claude_latency_s": round(a.api_latency_seg, 1),
+                        "real_alert_latency_s": round((a.timestamp_fin - a.timestamp_inicio) + a.api_latency_seg, 1),
+                        "fase": a.fase,
+                        "fase_justificacion": a.fase_justificacion,
+                        "checks": [
+                            {"id": c.check_id, "status": c.status.value,
+                             "confianza": c.confianza, "evidencia": c.evidencia}
+                            for c in a.checks
+                        ],
+                    }
+                    for i, a in enumerate(all_analyses)
+                ],
+            }
+            log_filename = f"results/nrt_log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+            with open(log_filename, "w") as f:
+                _json.dump(log_data, f, indent=2, ensure_ascii=False, default=str)
+            st.success(f"Log guardado: {log_filename}")
 
     else:
         # =====================================================

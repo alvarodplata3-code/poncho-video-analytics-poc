@@ -186,7 +186,8 @@ def _build_batch_content(batch: list[tuple[int, float, np.ndarray]], prompt: str
     content = []
     for fid, ts, frame in batch:
         b64 = _frame_to_base64(frame)
-        content.append({"text": f"[Frame {fid} - t={ts:.1f}s]"})
+        m, s = divmod(int(ts), 60)
+        content.append({"text": f"[Frame {fid} - t={m:02d}:{s:02d}]"})
         content.append({"image": {"format": "jpeg", "source": {"bytes": base64.standard_b64decode(b64)}}})
     content.append({"text": prompt})
     return content

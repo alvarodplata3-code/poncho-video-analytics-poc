@@ -38,19 +38,19 @@ DESCARGA_CAMION_CHECKS = [
     {"id": "DC07", "nombre": "Camión y cisterna calzados con tacos", "severidad": "critica",
      "instruccion": "Verifica si el camión cisterna tiene tacos/calzas colocados bajo las ruedas en ambas direcciones para evitar desplazamiento."},
     {"id": "DC08", "nombre": "Uso de EPP completo", "severidad": "critica",
-     "instruccion": "Verifica si el personal usa Equipo de Protección Personal completo: casco, guantes, calzado de seguridad, ropa de trabajo."},
+     "instruccion": "Verifica si TODO el personal presente en la zona de descarga usa Equipo de Protección Personal completo: casco, guantes, calzado de seguridad, ropa de trabajo. Si hay múltiples operarios, TODOS deben cumplir. Si al menos uno no cumple, el check es no_cumple."},
     {"id": "DC09", "nombre": "Tambor y baldes de material absorbente", "severidad": "alta",
-     "instruccion": "Verifica si hay tambores y baldes con material absorbente disponibles cerca de la zona de descarga para contener derrames."},
+     "instruccion": "Verifica si hay tambores o baldes con material absorbente disponibles cerca de la zona de descarga para contener derrames. El material absorbente típicamente es una bolsa roja con arena/vermiculita, un tambor con aserrín, o baldes metálicos con absorbente granulado. NO confundir con señalización (caballetes, carteles), tapas de bocas de tanque, ni otros elementos de la estación."},
     {"id": "DC10", "nombre": "Extinguidor junto a bolsa amarilla", "severidad": "critica",
      "instruccion": "Verifica si hay un extinguidor de incendios colocado junto a la bolsa amarilla de emergencia en la zona de descarga."},
     {"id": "DC11", "nombre": "Conos en perímetro", "severidad": "alta",
-     "instruccion": "Verifica si se han colocado conos de seguridad delimitando el perímetro de la zona de descarga."},
+     "instruccion": "Verifica si se han colocado conos de seguridad móviles (típicamente naranjas o amarillos, de forma cónica triangular, ~50cm de alto) delimitando el perímetro de la zona de descarga. NO confundir con: tapas de bocas de tanque subterráneo (círculos planos en el suelo de colores verde, azul, amarillo), vallas fijas amarillas, ni caballetes de señalización."},
     {"id": "DC12", "nombre": "Colocación manguera depósito suelo", "severidad": "media",
-     "instruccion": "Observa cómo está colocada la manguera de descarga y si toca el suelo de forma inadecuada."},
+     "instruccion": "Verifica si la manguera de descarga está apoyada directamente sobre el suelo SIN protección (bandeja, soporte o lona). Es normal que la manguera toque el suelo entre el camión y la boca de descarga; lo que se evalúa es si hay algún elemento de protección debajo para evitar daño o contaminación."},
     {"id": "DC13", "nombre": "Manguera conectada al camión", "severidad": "alta",
      "instruccion": "Verifica si la manguera de descarga está correctamente conectada al camión cisterna."},
     {"id": "DC14", "nombre": "Operario con casco y guantes (EPP)", "severidad": "critica",
-     "instruccion": "Verifica específicamente si el operario de la estación tiene casco de seguridad y guantes puestos."},
+     "instruccion": "Verifica específicamente si TODOS los operarios en la zona de descarga tienen casco de seguridad y guantes puestos. Esto incluye tanto al chofer del camión como al playero/operario de la estación. Si al menos uno no tiene casco, el check es no_cumple. Una gorra o visera NO es casco de seguridad."},
     {"id": "DC15", "nombre": "Pruebas de combustible realizadas", "severidad": "alta",
      "instruccion": "Observa si el operario realiza las pruebas de calidad del combustible (toma de muestras)."},
     {"id": "DC16", "nombre": "Pruebas tiradas en rejilla del suelo", "severidad": "media",
@@ -62,7 +62,7 @@ DESCARGA_CAMION_CHECKS = [
     {"id": "DC19", "nombre": "Cartelería cercana al vallado", "severidad": "media",
      "instruccion": "Verifica si existe cartelería de seguridad visible cerca del vallado/perímetro de la zona de descarga."},
     {"id": "DC20", "nombre": "Camión en sentido de escape", "severidad": "critica",
-     "instruccion": "Verifica si el camión cisterna está estacionado en sentido de escape (apuntando hacia la salida) para evacuación rápida."},
+     "instruccion": "Verifica si el camión cisterna puede salir avanzando hacia adelante sin necesidad de retroceder ni maniobrar. 'Sentido de escape' significa que el camión tiene vía libre hacia adelante para evacuar rápidamente. No importa hacia dónde apunta la cabina respecto a la calle, sino si puede avanzar y salir sin obstáculos. Columnas, techos o estructuras laterales de la estación NO son obstáculos si el camión puede pasar entre ellas."},
     {"id": "DC21", "nombre": "Manguera recuperación de vapor con conexión a tierra", "severidad": "critica",
      "instruccion": "Verifica si la manguera de recuperación de vapor está conectada y si existe conexión a tierra para evitar chispas estáticas."},
 ]
@@ -171,5 +171,5 @@ Reglas:
 - Solo incluye checks relevantes a la fase determinada (fase actual + fases anteriores)
 - Usa "no_visible" si el elemento no se puede verificar desde el ángulo de la cámara
 - Usa "no_aplica" si la situación del check no está ocurriendo en la escena
-- Sé conservador: si no estás seguro, indica confianza baja
+- IMPORTANTE: Solo marca "no_cumple" si tienes confianza >= 0.6 de que hay una violación real y clara. Si sospechas una violación pero no puedes confirmarla visualmente (confianza < 0.6), marca como "no_visible" y explica la duda en la evidencia
 - La evidencia debe ser específica y descriptiva"""

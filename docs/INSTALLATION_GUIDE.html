@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poncho CS - Video Analytics PoC - Guía de Instalación y Uso</title>
+    <link rel="icon" type="image/png" href="https://a0.awsstatic.com/main/images/site/touch-icon-iphone-114-smile.png">
+    <style>
+        :root {
+            --color-background-primary: #0f172a;
+            --color-background-secondary: #131c2f;
+            --color-surface-primary: #1e293b;
+            --color-surface-secondary: #334155;
+            --color-border-primary: #30363d;
+            --color-text-primary: #e2e8f0;
+            --color-text-secondary: #c9d1d9;
+            --color-text-tertiary: #8b949e;
+            --color-purple: #7c3aed;
+            --color-purple-dim: rgba(124, 58, 237, 0.1);
+            --color-aws-orange: #ff9900;
+            --color-aws-dark-blue: #1e293b;
+            --color-success: #3fb950;
+            --color-warning: #d29922;
+            --color-error: #f85149;
+            --space-m: 16px;
+            --space-l: 24px;
+            --space-xl: 32px;
+            --radius-s: 4px;
+            --radius-m: 8px;
+            --radius-l: 12px;
+            --font-family-primary: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: "SF Mono", Monaco, "Cascadia Code", monospace;
+        }
+        * { box-sizing: border-box; }
+        html { background: var(--color-background-primary); }
+        body {
+            font-family: var(--font-family-primary);
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, var(--color-background-primary) 0%, var(--color-background-secondary) 100%);
+            color: var(--color-text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            padding: var(--space-l) var(--space-xl);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            border-bottom: 3px solid var(--color-purple);
+        }
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 var(--space-xl);
+        }
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: var(--space-m);
+        }
+        .header-logo { height: 32px; width: auto; }
+        .header-title {
+            font-size: 22px;
+            font-weight: 600;
+            margin: 0;
+            color: var(--color-text-primary);
+        }
+        .header-title .accent { color: var(--color-purple); }
+        .main-content {
+            padding: var(--space-xl);
+            max-width: 1400px;
+            margin: 0 auto;
+            width: 100%;
+        }
+        .container {
+            background: var(--color-surface-primary);
+            border: 1px solid var(--color-border-primary);
+            border-radius: var(--radius-l);
+            margin-bottom: var(--space-xl);
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        .container-header {
+            padding: var(--space-l) var(--space-xl);
+            background: linear-gradient(135deg, var(--color-surface-secondary) 0%, #2f3f54 100%);
+            border-bottom: 1px solid var(--color-border-primary);
+            display: flex;
+            align-items: center;
+            gap: var(--space-m);
+        }
+        .step-number {
+            background: var(--color-purple);
+            color: #ffffff;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+        .container-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--color-text-primary);
+            margin: 0;
+        }
+        .container-content { padding: var(--space-xl); }
+        .text-block {
+            margin-bottom: var(--space-m);
+            color: var(--color-text-secondary);
+        }
+        .code-block {
+            background: var(--color-background-primary);
+            border: 1px solid var(--color-border-primary);
+            border-radius: var(--radius-m);
+            padding: var(--space-m);
+            font-family: var(--font-mono);
+            font-size: 14px;
+            color: var(--color-success);
+            overflow-x: auto;
+            margin: var(--space-m) 0;
+        }
+        .code-block .comment {
+            color: var(--color-text-tertiary);
+        }
+        .code-wrapper {
+            position: relative;
+            background: var(--color-background-primary);
+            border: 1px solid var(--color-border-primary);
+            border-radius: var(--radius-m);
+            margin: 12px 0;
+        }
+        .code-wrapper code {
+            display: block;
+            padding: 16px;
+            padding-right: 90px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            color: var(--color-success);
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .code-wrapper .copy-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: var(--color-surface-secondary);
+            border: 1px solid var(--color-border-primary);
+            color: var(--color-text-secondary);
+            padding: 6px 10px;
+            border-radius: var(--radius-s);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            transition: all 0.2s;
+        }
+        .code-wrapper .copy-btn svg {
+            width: 12px;
+            height: 12px;
+        }
+        .code-wrapper .copy-btn:hover {
+            background: var(--color-purple);
+            color: #ffffff;
+            border-color: var(--color-purple);
+        }
+        .code-wrapper .copy-btn.copied {
+            background: var(--color-success);
+            color: var(--color-background-primary);
+            border-color: var(--color-success);
+        }
+        .copy-wrapper {
+            display: inline-flex;
+            align-items: center;
+            background: var(--color-background-primary);
+            border: 1px solid var(--color-border-primary);
+            border-radius: var(--radius-s);
+            overflow: hidden;
+        }
+        .copy-wrapper code {
+            padding: 4px 8px;
+            border: none;
+            background: none;
+            color: var(--color-success);
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+        .copy-wrapper .copy-btn-inline {
+            background: var(--color-surface-secondary);
+            border: none;
+            border-left: 1px solid var(--color-border-primary);
+            color: var(--color-text-secondary);
+            padding: 4px 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+        }
+        .copy-wrapper .copy-btn-inline:hover {
+            background: var(--color-purple);
+            color: #ffffff;
+        }
+        .copy-wrapper .copy-btn-inline.copied {
+            background: var(--color-success);
+            color: var(--color-background-primary);
+        }
+        .copy-wrapper .copy-btn-inline svg {
+            width: 14px;
+            height: 14px;
+        }
+        .alert-box {
+            background: var(--color-purple-dim);
+            border: 1px solid var(--color-purple);
+            border-radius: var(--radius-m);
+            padding: var(--space-m);
+            margin: var(--space-m) 0;
+        }
+        .alert-box.warning {
+            background: rgba(210, 153, 34, 0.1);
+            border-color: var(--color-warning);
+        }
+        .alert-box.info {
+            background: rgba(63, 185, 80, 0.08);
+            border-color: var(--color-success);
+        }
+        .alert-box-title {
+            font-weight: 600;
+            color: var(--color-purple);
+            margin-bottom: 8px;
+        }
+        .alert-box.warning .alert-box-title {
+            color: var(--color-warning);
+        }
+        .alert-box.info .alert-box-title {
+            color: var(--color-success);
+        }
+        .section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--color-purple);
+            text-transform: uppercase;
+            margin: var(--space-l) 0 var(--space-m) 0;
+            letter-spacing: 0.5px;
+        }
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: var(--space-m);
+            margin: var(--space-m) 0;
+        }
+        .feature-card {
+            background: var(--color-surface-secondary);
+            border: 1px solid var(--color-border-primary);
+            border-left: 3px solid var(--color-purple);
+            border-radius: var(--radius-m);
+            padding: var(--space-m);
+        }
+        .feature-card-title {
+            font-weight: 600;
+            color: var(--color-text-primary);
+            font-size: 14px;
+            margin-bottom: 6px;
+        }
+        .feature-card-desc {
+            font-size: 12px;
+            color: var(--color-text-tertiary);
+        }
+        .footer {
+            text-align: center;
+            padding: var(--space-xl);
+            color: var(--color-text-tertiary);
+            font-size: 12px;
+            border-top: 1px solid var(--color-border-primary);
+            margin-top: var(--space-xl);
+        }
+        .footer img { height: 22px; margin-bottom: 10px; }
+        .footer p { margin: 6px 0; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: var(--space-m) 0;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid var(--color-border-primary);
+        }
+        th {
+            background: var(--color-surface-secondary);
+            color: var(--color-text-tertiary);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+        td {
+            color: var(--color-text-secondary);
+            font-size: 14px;
+        }
+        td code {
+            background: var(--color-background-primary);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--color-success);
+        }
+        ul, ol {
+            color: var(--color-text-secondary);
+        }
+        li { margin-bottom: 6px; }
+        strong { color: var(--color-text-primary); }
+        p code {
+            background: var(--color-background-primary);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--color-success);
+        }
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-right: 6px;
+        }
+        .tag-purple {
+            background: var(--color-purple-dim);
+            color: var(--color-purple);
+            border: 1px solid var(--color-purple);
+        }
+        .tag-success {
+            background: rgba(63, 185, 80, 0.15);
+            color: var(--color-success);
+            border: 1px solid var(--color-success);
+        }
+        .tag-warning {
+            background: rgba(210, 153, 34, 0.15);
+            color: var(--color-warning);
+            border: 1px solid var(--color-warning);
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="header-brand">
+                <img src="https://a0.awsstatic.com/libra-css/images/logos/aws_smile-header-desktop-en-white_59x35@2x.png" alt="AWS" class="header-logo">
+                <h1 class="header-title">Poncho CS <span class="accent">Video Analytics PoC</span> - Guía de Instalación y Uso</h1>
+            </div>
+            <div style="font-size: 12px; color: var(--color-text-tertiary);">Versión 1.0</div>
+        </div>
+    </header>
+
+    <main class="main-content">
+
+        <!-- Section 1: Resumen del Proyecto -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">1</div>
+                <div class="container-title">Resumen del Proyecto</div>
+            </div>
+            <div class="container-content">
+                <p class="text-block">
+                    <strong>Poncho CS - Video Analytics PoC</strong> es una prueba de concepto de video analítica para compliance
+                    en estaciones de servicio. El sistema analiza video CCTV de descargas de camiones cisterna y detecta violaciones
+                    de seguridad industrial utilizando Amazon Bedrock con Claude Sonnet 4.6.
+                </p>
+
+                <div class="section-title">Capacidades Principales</div>
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <div class="feature-card-title">Análisis Automatizado de Compliance</div>
+                        <div class="feature-card-desc">21 checks de seguridad industrial evaluados automáticamente por Claude Sonnet 4.6 sobre video CCTV.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Modo Batch</div>
+                        <div class="feature-card-desc">Análisis post-descarga de videos completos con reporte final de compliance y alertas críticas.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Modo Near Real-Time</div>
+                        <div class="feature-card-desc">Simula monitoreo en vivo con alertas inmediatas y actualización continua del panel de compliance.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Detección Visual con Grounding DINO</div>
+                        <div class="feature-card-desc">Bounding boxes sobre objetos detectados (camión, operario, conos, extintor) en tiempo real.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Optimización de Costos</div>
+                        <div class="feature-card-desc">Filtrado de frames estáticos con OpenCV y triage opcional con Nova 2 Lite para reducir llamadas a Bedrock.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Alertas SNS</div>
+                        <div class="feature-card-desc">Notificaciones push a dispositivos móviles de supervisores ante violaciones críticas (opcional).</div>
+                    </div>
+                </div>
+
+                <div class="alert-box">
+                    <div class="alert-box-title">Caso de Uso</div>
+                    Cumplimiento automático del checklist de seguridad industrial para descarga de combustible en estaciones de servicio.
+                    Reemplaza auditorías manuales por validación continua asistida por IA generativa.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2: Prerequisitos -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">2</div>
+                <div class="container-title">Prerequisitos</div>
+            </div>
+            <div class="container-content">
+                <p class="text-block">Antes de instalar, verifique que cuenta con los siguientes componentes:</p>
+
+                <div class="section-title">Software Requerido</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Componente</th>
+                            <th>Versión / Detalle</th>
+                            <th>Comando de Verificación</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Python</td>
+                            <td>3.10 o superior</td>
+                            <td><code>python3 --version</code></td>
+                        </tr>
+                        <tr>
+                            <td>AWS CLI</td>
+                            <td>v2 configurado</td>
+                            <td><code>aws --version</code></td>
+                        </tr>
+                        <tr>
+                            <td>Espacio en disco</td>
+                            <td>~2 GB libres</td>
+                            <td>Para modelo Grounding DINO</td>
+                        </tr>
+                        <tr>
+                            <td>Conexión a Internet</td>
+                            <td>Requerida</td>
+                            <td>Primera ejecución descarga modelo HuggingFace</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="section-title">Requisitos AWS</div>
+                <ul>
+                    <li>Cuenta AWS con acceso a <strong>Amazon Bedrock</strong> en la región <code>us-east-1</code></li>
+                    <li>Modelos habilitados en Bedrock (desde la consola de Bedrock &gt; Model access):
+                        <ul style="margin-top: 6px;">
+                            <li><strong>Claude Sonnet 4.6</strong> (<code>us.anthropic.claude-sonnet-4-6</code>) - requerido</li>
+                            <li><strong>Nova 2 Lite</strong> (<code>us.amazon.nova-2-lite-v1:0</code>) - opcional, para capa de triage</li>
+                        </ul>
+                    </li>
+                    <li>Credenciales AWS configuradas mediante alguna de estas opciones:
+                        <ul style="margin-top: 6px;">
+                            <li>Perfil configurado con <code>aws configure</code></li>
+                            <li>Variables de entorno: <code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code>, <code>AWS_SESSION_TOKEN</code></li>
+                        </ul>
+                    </li>
+                </ul>
+
+                <div class="section-title">Video de Prueba</div>
+                <p class="text-block">
+                    Video de descarga de camión cisterna en formato <strong>MP4, AVI, MOV o MKV</strong>.
+                    Resolución recomendada: <strong>1080p</strong>. Duración típica: 20-60 minutos.
+                </p>
+
+                <div class="alert-box warning">
+                    <div class="alert-box-title">Importante</div>
+                    El modelo Grounding DINO (~350 MB) se descarga automáticamente desde HuggingFace la primera vez que se activa.
+                    Asegúrese de tener conexión a internet estable en la primera ejecución.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 3: Instalación -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">3</div>
+                <div class="container-title">Instalación Paso a Paso</div>
+            </div>
+            <div class="container-content">
+
+                <div class="section-title">Paso 1: Descomprimir el ZIP</div>
+                <p class="text-block">Descomprima el archivo ZIP recibido en el directorio de trabajo de su preferencia.</p>
+
+                <div class="section-title">Paso 2: Crear Entorno Virtual</div>
+                <p class="text-block">Posiciónese dentro de la carpeta descomprimida y cree un entorno virtual aislado:</p>
+                <div class="code-wrapper">
+                    <code>python3 -m venv .venv
+source .venv/bin/activate  # macOS/Linux
+# .venv\Scripts\activate   # Windows</code>
+                    <button class="copy-btn" onclick="copyCode(this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                        Copiar
+                    </button>
+                </div>
+
+                <div class="section-title">Paso 3: Instalar Dependencias Base</div>
+                <p class="text-block">Instale las dependencias principales del proyecto:</p>
+                <div class="code-wrapper">
+                    <code>pip install -r requirements.txt</code>
+                    <button class="copy-btn" onclick="copyCode(this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                        Copiar
+                    </button>
+                </div>
+
+                <div class="section-title">Paso 4: Instalar Dependencias para Grounding DINO</div>
+                <p class="text-block">Para habilitar la detección visual con bounding boxes, instale estos paquetes adicionales:</p>
+                <div class="code-wrapper">
+                    <code>pip install torch torchvision transformers</code>
+                    <button class="copy-btn" onclick="copyCode(this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                        Copiar
+                    </button>
+                </div>
+
+                <div class="alert-box">
+                    <div class="alert-box-title">Nota Sobre Grounding DINO</div>
+                    En la primera ejecución con Grounding DINO activado, el modelo <code>IDEA-Research/grounding-dino-tiny</code> (~350 MB) se descargará automáticamente desde HuggingFace y se almacenará en caché local.
+                    Ejecuciones posteriores usarán la caché sin volver a descargar.
+                </div>
+
+                <div class="section-title">Paso 5: Verificar Credenciales AWS</div>
+                <p class="text-block">Confirme que las credenciales AWS están correctamente configuradas:</p>
+                <div class="code-wrapper">
+                    <code>aws sts get-caller-identity</code>
+                    <button class="copy-btn" onclick="copyCode(this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                        Copiar
+                    </button>
+                </div>
+                <p class="text-block">El comando debe retornar el Account ID y el ARN del usuario o rol con acceso a Bedrock. Si falla, ejecute <code>aws configure</code> y configure las credenciales.</p>
+
+                <div class="section-title">Paso 6: Ejecutar el Dashboard</div>
+                <p class="text-block">Inicie la aplicación Streamlit:</p>
+                <div class="code-wrapper">
+                    <code>streamlit run app.py</code>
+                    <button class="copy-btn" onclick="copyCode(this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                        Copiar
+                    </button>
+                </div>
+                <p class="text-block">El dashboard se abrirá automáticamente en <code>http://localhost:8501</code>. Si no se abre, ingrese la URL manualmente en el navegador.</p>
+
+                <div class="alert-box info">
+                    <div class="alert-box-title">Instalación Completada</div>
+                    Si el dashboard cargó correctamente, la instalación es exitosa. Continúe con la sección de Uso del Dashboard.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 4: Uso del Dashboard -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">4</div>
+                <div class="container-title">Uso del Dashboard</div>
+            </div>
+            <div class="container-content">
+                <p class="text-block">El dashboard ofrece dos modos de operación seleccionables desde el menú lateral:</p>
+
+                <div class="section-title">Modo Batch (Post-Descarga)</div>
+                <p class="text-block">
+                    Diseñado para análisis forense de videos ya grabados. El sistema procesa el video completo
+                    y retorna un reporte consolidado de compliance al finalizar.
+                </p>
+                <ol>
+                    <li>Suba un video MP4 de una cámara de seguridad desde el sidebar</li>
+                    <li>Configure los parámetros del pipeline:
+                        <ul style="margin-top: 6px;">
+                            <li>Intervalo de frames (segundos entre frames extraídos)</li>
+                            <li>Umbral de OpenCV (sensibilidad del filtro de frames estáticos)</li>
+                            <li>Tamaño de lote (frames por llamada a Bedrock)</li>
+                        </ul>
+                    </li>
+                    <li>Haga click en <strong>Iniciar Análisis</strong></li>
+                    <li>El sistema ejecuta el pipeline:
+                        <ul style="margin-top: 6px;">
+                            <li>Extracción de frames según el intervalo configurado</li>
+                            <li>Filtrado de frames estáticos con OpenCV</li>
+                            <li>Envío de lotes a Claude Sonnet 4.6 para evaluación de compliance</li>
+                        </ul>
+                    </li>
+                    <li>Resultado final: panel de compliance con semáforos por check (<span class="tag tag-success">Verde</span> <span class="tag tag-warning">Amarillo</span> <span class="tag" style="background: rgba(248,81,73,0.15); color: var(--color-error); border: 1px solid var(--color-error);">Rojo</span>), score global, alertas críticas y costo estimado</li>
+                    <li>Opción para descargar el reporte en formato JSON</li>
+                </ol>
+
+                <div class="section-title">Modo Near Real-Time</div>
+                <p class="text-block">
+                    Simula monitoreo en vivo de una cámara CCTV. El video se reproduce frame a frame
+                    y el análisis ocurre en background mientras el operador ve la transmisión.
+                </p>
+                <ol>
+                    <li>El video se reproduce frame a frame con bounding boxes de Grounding DINO sobre objetos detectados (si está activado)</li>
+                    <li>Claude Sonnet 4.6 evalúa lotes de frames en background con <strong>3 workers concurrentes</strong></li>
+                    <li>El panel de compliance se actualiza en vivo conforme llegan resultados</li>
+                    <li>Timeline tipo Gantt muestra la evolución temporal de cada check</li>
+                    <li>Event log muestra alertas en tiempo real con timestamp</li>
+                    <li>Velocidad configurable: <strong>1x</strong> (tiempo real), <strong>2x</strong>, <strong>5x</strong>, <strong>10x</strong>, <strong>Max</strong></li>
+                </ol>
+
+                <div class="alert-box">
+                    <div class="alert-box-title">Recomendación de Velocidad</div>
+                    Para demostraciones con clientes, use velocidad <strong>5x o 10x</strong> para observar el comportamiento del sistema
+                    sin esperar el tiempo real del video. Para validaciones técnicas del pipeline, use <strong>1x</strong>.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 5: Estructura del Proyecto -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">5</div>
+                <div class="container-title">Estructura del Proyecto</div>
+            </div>
+            <div class="container-content">
+                <p class="text-block">Organización de archivos y directorios del proyecto:</p>
+                <div class="code-block"><pre style="margin: 0; color: var(--color-text-secondary);">poncho-cs-video-analytics/
+│
+├── app.py                              <span class="comment"># Dashboard Streamlit (interfaz principal)</span>
+├── requirements.txt                    <span class="comment"># Dependencias Python</span>
+│
+├── .streamlit/
+│   └── config.toml                     <span class="comment"># Configuración Streamlit (upload hasta 1GB)</span>
+│
+├── config/
+│   └── config.yaml                     <span class="comment"># Configuración del pipeline (umbrales, modelos, batch sizes)</span>
+│
+├── src/
+│   ├── analyzer.py                     <span class="comment"># Motor de análisis (OpenCV + Bedrock Converse API)</span>
+│   ├── detector.py                     <span class="comment"># Grounding DINO para bounding boxes en tiempo real</span>
+│   ├── models.py                       <span class="comment"># Modelos de datos Pydantic</span>
+│   ├── notifier.py                     <span class="comment"># Sistema de alertas SNS</span>
+│   ├── phases.py                       <span class="comment"># Fases del proceso de descarga y checks condicionales</span>
+│   └── prompts.py                      <span class="comment"># Prompts de compliance (21 checks descarga + 23 checks carga)</span>
+│
+├── scripts/
+│   └── cost_calculator.py              <span class="comment"># Calculadora de costos por etapa de despliegue</span>
+│
+├── docs/
+│   ├── ARCHITECTURE.md                 <span class="comment"># Documento de arquitectura detallado</span>
+│   ├── INSTALLATION_GUIDE.html         <span class="comment"># Esta guía</span>
+│   └── Informe_Compliance_Poncho_CS.html  <span class="comment"># Informe de resultados de compliance</span>
+│
+├── samples/                            <span class="comment"># Colocar videos de prueba aquí</span>
+│
+└── results/                            <span class="comment"># Logs y reportes generados automáticamente</span></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 6: Configuración -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">6</div>
+                <div class="container-title">Configuración del Pipeline</div>
+            </div>
+            <div class="container-content">
+                <p class="text-block">
+                    Los parámetros del pipeline se definen en <code>config/config.yaml</code>.
+                    La siguiente tabla documenta cada parámetro y su valor por defecto:
+                </p>
+
+                <div class="section-title">Parámetros del Pipeline</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Parámetro</th>
+                            <th>Default</th>
+                            <th>Descripción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>pipeline.frame_interval_sec</code></td>
+                            <td><code>2</code></td>
+                            <td>Intervalo en segundos entre frames extraídos del video</td>
+                        </tr>
+                        <tr>
+                            <td><code>pipeline.opencv_threshold</code></td>
+                            <td><code>0.03</code></td>
+                            <td>Umbral de cambio para filtrar frames estáticos (menor = más sensible)</td>
+                        </tr>
+                        <tr>
+                            <td><code>pipeline.skip_triage</code></td>
+                            <td><code>true</code></td>
+                            <td>Omitir capa de triage con Nova 2 Lite (reduce costo si es true)</td>
+                        </tr>
+                        <tr>
+                            <td><code>batch.batch_size</code></td>
+                            <td><code>20</code></td>
+                            <td>Frames por lote enviado a Bedrock en modo Batch</td>
+                        </tr>
+                        <tr>
+                            <td><code>near_realtime.batch_size</code></td>
+                            <td><code>5</code></td>
+                            <td>Frames por lote enviado a Bedrock en modo Near Real-Time</td>
+                        </tr>
+                        <tr>
+                            <td><code>models.analysis</code></td>
+                            <td><code>Claude Sonnet 4.6</code></td>
+                            <td>Modelo de Bedrock utilizado para el análisis de compliance</td>
+                        </tr>
+                        <tr>
+                            <td><code>aws.region</code></td>
+                            <td><code>us-east-1</code></td>
+                            <td>Región AWS donde se invocan los modelos de Bedrock</td>
+                        </tr>
+                        <tr>
+                            <td><code>aws.sns_topic_arn</code></td>
+                            <td><code>""</code></td>
+                            <td>ARN del SNS Topic para alertas. Vacío = solo log local</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="alert-box">
+                    <div class="alert-box-title">Ajuste Recomendado</div>
+                    Para videos de larga duración (más de 40 minutos), considere aumentar <code>pipeline.frame_interval_sec</code> a 3 o 4 segundos
+                    para reducir el volumen de frames procesados y el costo asociado.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 7: Servicios AWS -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">7</div>
+                <div class="container-title">Servicios AWS Utilizados</div>
+            </div>
+            <div class="container-content">
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <div class="feature-card-title">Amazon Bedrock - Claude Sonnet 4.6</div>
+                        <div class="feature-card-desc">Modelo principal para análisis de compliance sobre frames de video. Evalúa los 21 checks de seguridad industrial.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Amazon Bedrock - Nova 2 Lite</div>
+                        <div class="feature-card-desc">Modelo opcional para capa de triage. Descarta frames irrelevantes antes de enviarlos a Claude para reducir costos.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Amazon SNS</div>
+                        <div class="feature-card-desc">Servicio opcional para enviar alertas push a dispositivos móviles de supervisores ante violaciones críticas.</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Amazon S3</div>
+                        <div class="feature-card-desc">Almacenamiento de video en el despliegue productivo (no requerido en la PoC local).</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-card-title">Grounding DINO</div>
+                        <div class="feature-card-desc">Modelo open-source que se ejecuta localmente. No es un servicio AWS. Usado solo para visualización de bounding boxes.</div>
+                    </div>
+                </div>
+
+                <div class="alert-box info">
+                    <div class="alert-box-title">Arquitectura Productiva</div>
+                    Para el despliegue productivo se recomienda: <strong>Kinesis Video Streams + Lambda + Bedrock + SNS</strong>.
+                    Ver <code>docs/ARCHITECTURE.md</code> para el detalle completo de la arquitectura objetivo.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 8: Costos -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">8</div>
+                <div class="container-title">Costos Estimados por Ejecución</div>
+            </div>
+            <div class="container-content">
+                <p class="text-block">
+                    Estimación de costos para una descarga completa de camión cisterna (video de aproximadamente 40 minutos):
+                </p>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Modo</th>
+                            <th>Con Claude Sonnet 4.6</th>
+                            <th>Con Nova 2 Lite</th>
+                            <th>Observación</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Modo Batch (video 40 min)</td>
+                            <td><strong>~$2.95 USD</strong></td>
+                            <td><strong>~$0.50 USD</strong></td>
+                            <td>Análisis post-descarga</td>
+                        </tr>
+                        <tr>
+                            <td>Modo Near Real-Time (descarga 40 min)</td>
+                            <td><strong>~$2.95 USD</strong></td>
+                            <td><strong>~$0.50 USD</strong></td>
+                            <td>Monitoreo en vivo</td>
+                        </tr>
+                        <tr>
+                            <td>Grounding DINO</td>
+                            <td colspan="2" style="text-align: center;"><strong>$0.00 USD</strong></td>
+                            <td>Se ejecuta localmente</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="alert-box warning">
+                    <div class="alert-box-title">Distribución del Costo</div>
+                    El costo principal corresponde a Bedrock (<strong>más del 95% del total</strong>).
+                    Los demás componentes (OpenCV, Grounding DINO, Streamlit) no generan costo en AWS.
+                    SNS genera costo marginal solo si se configuran alertas push.
+                </div>
+
+                <div class="alert-box">
+                    <div class="alert-box-title">Calculadora de Costos</div>
+                    El script <code>scripts/cost_calculator.py</code> permite estimar el costo según el número de descargas diarias,
+                    duración promedio del video y modelo seleccionado. Útil para dimensionar el despliegue productivo.
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 9: Notas Importantes -->
+        <div class="container">
+            <div class="container-header">
+                <div class="step-number">9</div>
+                <div class="container-title">Notas Importantes</div>
+            </div>
+            <div class="container-content">
+                <ul>
+                    <li>
+                        <strong>Descarga automática de Grounding DINO:</strong> El modelo se descarga automáticamente la primera vez (~350 MB).
+                        Requiere conexión a internet. En ejecuciones posteriores se usa la caché local.
+                    </li>
+                    <li>
+                        <strong>Desactivar Grounding DINO:</strong> Si no se activa Grounding DINO en el sidebar, el video se reproduce
+                        sin bounding boxes (reproducción más fluida, útil en equipos con menor capacidad de cómputo).
+                    </li>
+                    <li>
+                        <strong>Guardado automático de resultados:</strong> Los resultados de cada ejecución se guardan automáticamente
+                        en la carpeta <code>results/</code> con timestamp. No es necesario descargarlos manualmente salvo para compartir.
+                    </li>
+                    <li>
+                        <strong>Arquitectura productiva:</strong> Para el despliegue en producción, la arquitectura recomendada usa
+                        <strong>Kinesis Video Streams + Lambda + Bedrock + SNS</strong>. Ver <code>docs/ARCHITECTURE.md</code>.
+                    </li>
+                    <li>
+                        <strong>Checklist base:</strong> El checklist de 21 items está basado en el estándar de seguridad industrial
+                        para descarga de combustible. Puede personalizarse editando <code>src/prompts.py</code>.
+                    </li>
+                    <li>
+                        <strong>Confidencialidad:</strong> El video y los resultados del análisis son información sensible.
+                        Evite subir videos a repositorios públicos o almacenamiento sin cifrar.
+                    </li>
+                </ul>
+
+                <div class="alert-box info">
+                    <div class="alert-box-title">Soporte</div>
+                    Para consultas técnicas sobre la PoC, contactar al equipo AWS responsable del proyecto.
+                    Para ajustes del checklist de compliance, consultar <code>src/prompts.py</code> y la documentación de arquitectura.
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <footer class="footer">
+        <img src="https://a0.awsstatic.com/libra-css/images/logos/aws_smile-header-desktop-en-white_59x35@2x.png" alt="AWS">
+        <p>Powered by Amazon Bedrock, Amazon SNS, Grounding DINO</p>
+        <p style="font-size: 11px; color: var(--color-text-tertiary); margin-top: 8px;">Amazon Confidential</p>
+    </footer>
+
+    <script>
+    function copyCode(btn) {
+        const code = btn.parentElement.querySelector('code');
+        const text = code.textContent;
+        navigator.clipboard.writeText(text).then(() => {
+            btn.classList.add('copied');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Copiado';
+            setTimeout(() => {
+                btn.classList.remove('copied');
+                btn.innerHTML = originalHTML;
+            }, 2000);
+        });
+    }
+    </script>
+</body>
+</html>
