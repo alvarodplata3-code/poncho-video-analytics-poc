@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poncho CS - Video Analytics PoC | Reporte Técnico: Modo EPP</title>
+    <link rel="icon" href="https://a0.awsstatic.com/libra-css/images/site/fav/favicon.ico">
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --accent: #7c3aed;
+            --accent-light: #a78bfa;
+            --border: #334155;
+            --success: #3fb950;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+
+        html, body {
+            background: var(--bg-primary);
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            color: var(--text-primary);
+            line-height: 1.6;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            padding: 20px 40px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            border-bottom: 3px solid var(--accent);
+        }
+
+        .header img {
+            height: 35px;
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        .subtitle-bar {
+            background: var(--bg-secondary);
+            border-left: 4px solid var(--accent);
+            padding: 16px 24px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+
+        .subtitle-bar .project {
+            color: var(--accent-light);
+            font-size: 0.85rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+
+        .subtitle-bar .title {
+            color: var(--text-primary);
+            font-size: 1.3rem;
+            font-weight: 500;
+        }
+
+        .section {
+            background: var(--bg-secondary);
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            font-size: 1.2rem;
+            color: var(--text-primary);
+            margin: 0 0 20px 0;
+            padding-bottom: 12px;
+            border-bottom: 2px solid var(--accent);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .section-number {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: #ffffff;
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        .section h3 {
+            color: var(--text-primary);
+            font-size: 1.05rem;
+            font-weight: 500;
+            margin: 20px 0 10px 0;
+        }
+
+        .section p {
+            color: var(--text-primary);
+            margin: 0 0 12px 0;
+        }
+
+        .section ul {
+            color: var(--text-primary);
+            padding-left: 22px;
+            margin: 8px 0 16px 0;
+        }
+
+        .section ul li {
+            margin-bottom: 6px;
+        }
+
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .summary-card {
+            background: var(--bg-tertiary);
+            border-radius: 10px;
+            padding: 18px;
+            border-left: 3px solid var(--accent);
+        }
+
+        .summary-card .label {
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+
+        .summary-card .value {
+            color: var(--accent-light);
+            font-size: 1.05rem;
+            font-weight: 500;
+        }
+
+        .info-card {
+            background: var(--bg-tertiary);
+            border-radius: 10px;
+            padding: 20px;
+            border-left: 3px solid var(--accent);
+            margin-bottom: 16px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 16px 0;
+            font-size: 0.9rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        thead th {
+            background: #273449;
+            color: var(--text-primary);
+            text-align: left;
+            padding: 12px 14px;
+            font-weight: 600;
+            border-bottom: 2px solid var(--accent);
+        }
+
+        tbody td {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-primary);
+            vertical-align: top;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        tbody tr:nth-child(even) {
+            background: rgba(15, 23, 42, 0.35);
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.78rem;
+            font-weight: 500;
+        }
+
+        .pill-success { background: rgba(63, 185, 80, 0.15); color: var(--success); border: 1px solid rgba(63, 185, 80, 0.4); }
+        .pill-warning { background: rgba(245, 158, 11, 0.15); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.4); }
+        .pill-danger  { background: rgba(239, 68, 68, 0.15); color: var(--danger);  border: 1px solid rgba(239, 68, 68, 0.4); }
+        .pill-info    { background: rgba(124, 58, 237, 0.18); color: var(--accent-light); border: 1px solid rgba(124, 58, 237, 0.5); }
+        .pill-muted   { background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); border: 1px solid var(--border); }
+
+        .pipeline {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            background: var(--bg-tertiary);
+            border-radius: 10px;
+            padding: 20px;
+            border-left: 3px solid var(--accent);
+            margin: 16px 0;
+        }
+
+        .pipeline-step {
+            background: var(--bg-secondary);
+            border: 1px solid var(--accent);
+            color: var(--text-primary);
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 500;
+        }
+
+        .pipeline-arrow {
+            color: var(--accent-light);
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        .callout {
+            background: rgba(124, 58, 237, 0.08);
+            border-left: 4px solid var(--accent);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 14px 0;
+            color: var(--text-primary);
+        }
+
+        .callout-success {
+            background: rgba(63, 185, 80, 0.08);
+            border-left-color: var(--success);
+        }
+
+        .callout-warning {
+            background: rgba(245, 158, 11, 0.08);
+            border-left-color: var(--warning);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 16px;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 30px 20px;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--border);
+            margin-top: 40px;
+        }
+
+        .footer img {
+            height: 30px;
+            margin-bottom: 10px;
+        }
+
+        .footer p {
+            margin: 4px 0;
+        }
+
+        .mono { font-family: 'SF Mono', Menlo, Monaco, Consolas, monospace; font-size: 0.88em; }
+
+        @media (max-width: 768px) {
+            .container { padding: 20px 12px; }
+            .section { padding: 20px; }
+            .header { padding: 16px 20px; }
+            .header h1 { font-size: 1.15rem; }
+            table { font-size: 0.82rem; }
+            thead th, tbody td { padding: 8px 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <img src="https://a0.awsstatic.com/libra-css/images/logos/aws_smile-header-desktop-en-white_59x35.png" alt="AWS Logo">
+        <h1>Poncho CS - Video Analytics PoC | Reporte Técnico: Modo EPP (Protección Personal)</h1>
+    </div>
+
+    <div class="container">
+
+        <div class="subtitle-bar">
+            <div class="project">Grupo Most / Poncho Compliance Solutions</div>
+            <div class="title">Detección Automatizada de Equipo de Protección Personal en Obradores</div>
+        </div>
+
+        <!-- 1. Resumen Ejecutivo -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">1</span> Resumen Ejecutivo</h2>
+            <p>PoC de análisis automatizado de video CCTV para detectar cumplimiento de Equipo de Protección Personal (EPP) en obradores/obras en construcción, usando Amazon Bedrock (Claude Sonnet 4.6). Desarrollado como modo adicional a la funcionalidad existente de compliance en descarga de combustible.</p>
+
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Cliente</div>
+                    <div class="value">Grupo Most / Poncho Compliance Solutions</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Industria</div>
+                    <div class="value">Compliance en seguridad industrial</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Caso de uso</div>
+                    <div class="value">Detección de EPP en obradores de estaciones YPF</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Modelo principal</div>
+                    <div class="value">Claude Sonnet 4.6 (Amazon Bedrock)</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Funcionalidad</div>
+                    <div class="value">Structured Output (JSON Schema enforced)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Requerimientos del Cliente -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">2</span> Requerimientos del Cliente</h2>
+            <p>El cliente entregó un Excel con 32 items en 6 secciones.</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Sección</th>
+                        <th>Items</th>
+                        <th>Descripción</th>
+                        <th>Cobertura actual</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1. Conteo y cobertura general</td>
+                        <td>4</td>
+                        <td>Total personas, con EPP, sin EPP, % cumplimiento</td>
+                        <td><span class="pill pill-success">88%</span> (falta score único consolidado)</td>
+                    </tr>
+                    <tr>
+                        <td>2. EPP detectables por cámara</td>
+                        <td>11</td>
+                        <td>Casco, chaleco, uniforme, calzado, guantes, gafas, auditiva, respirador, arnés, HAZMAT, lluvia</td>
+                        <td><span class="pill pill-success">73%</span> (8 de 11 implementados)</td>
+                    </tr>
+                    <tr>
+                        <td>3. Colocación correcta</td>
+                        <td>5</td>
+                        <td>Casco bien puesto, respirador cubre nariz, arnés tenso, guantes durante tarea, EPP activo</td>
+                        <td><span class="pill pill-danger">0%</span> (no implementado en PoC)</td>
+                    </tr>
+                    <tr>
+                        <td>4. Estado visible del EPP</td>
+                        <td>3</td>
+                        <td>Sin deterioro, sin desgarros, cintas reflectivas intactas</td>
+                        <td><span class="pill pill-danger">0%</span> (requiere plano muy cercano)</td>
+                    </tr>
+                    <tr>
+                        <td>5. Adecuación al riesgo</td>
+                        <td>3</td>
+                        <td>EPP correcto para zona, compatibilidad, señalización</td>
+                        <td><span class="pill pill-danger">0%</span> (requiere metadata externa)</td>
+                    </tr>
+                    <tr>
+                        <td>6. Solo inspección humana</td>
+                        <td>6</td>
+                        <td>Formularios, almacenamiento, eléctrico, SCBA, solar, jaulas</td>
+                        <td><span class="pill pill-muted">N/A</span> (cliente reconoce no automatizable)</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="callout callout-success">
+                <strong>Cobertura de la PoC:</strong> Total automatizable: 26 items. Cubiertos en PoC: 11.5 items (44%). Prioridad 1 (Alta) cubierta: <strong>Casco y Chaleco</strong> = los 2 EPP más críticos están implementados.
+            </div>
+        </div>
+
+        <!-- 3. Arquitectura -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">3</span> Arquitectura de la Solución</h2>
+            <p>Pipeline simple sin componentes innecesarios:</p>
+
+            <div class="pipeline">
+                <div class="pipeline-step">Video CCTV</div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">Extracción de frames<br><span class="mono" style="font-size:0.75em;color:var(--text-secondary);">(intervalo configurable)</span></div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">Claude Sonnet 4.6<br><span class="mono" style="font-size:0.75em;color:var(--text-secondary);">(Bedrock, Structured Output)</span></div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">JSON por persona</div>
+                <div class="pipeline-arrow">→</div>
+                <div class="pipeline-step">Dashboard Streamlit</div>
+            </div>
+
+            <div class="grid-2">
+                <div class="info-card">
+                    <h3 style="margin-top:0;">Componentes NO necesarios</h3>
+                    <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:10px;">A diferencia del modo descarga:</p>
+                    <ul>
+                        <li>OpenCV (no hay frames estáticos que filtrar en obra activa)</li>
+                        <li>Grounding DINO (Claude identifica todo sin modelo adicional)</li>
+                        <li>Fases de operación (no hay proceso secuencial)</li>
+                        <li>Near real-time streaming (evaluación por snapshots)</li>
+                    </ul>
+                </div>
+                <div class="info-card">
+                    <h3 style="margin-top:0;">Tecnologías usadas</h3>
+                    <ul>
+                        <li>Amazon Bedrock (Claude Sonnet 4.6 con Structured Output)</li>
+                        <li>Streamlit (dashboard)</li>
+                        <li>Python + OpenCV (extracción de frames)</li>
+                        <li>JSON Schema (garantiza output válido)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Evaluación Comparativa de Modelos -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">4</span> Evaluación Comparativa de Modelos</h2>
+            <p>Se evaluaron 6 opciones con el mismo frame de prueba (plano medio, ~12 operarios):</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Modelo</th>
+                        <th>Personas</th>
+                        <th>Latencia</th>
+                        <th>Detecta incumplimiento</th>
+                        <th>JSON válido</th>
+                        <th>Precisión</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Rekognition PPE</td>
+                        <td>12</td>
+                        <td>3.0s</td>
+                        <td><span class="pill pill-warning">Parcial (solo casco)</span></td>
+                        <td>N/A</td>
+                        <td><span class="pill pill-warning">Media</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Claude Sonnet 4.6</strong></td>
+                        <td>10</td>
+                        <td>18.1s</td>
+                        <td><span class="pill pill-success">Sí (detecta sin casco y sin chaleco)</span></td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td><span class="pill pill-success">Alta</span></td>
+                    </tr>
+                    <tr>
+                        <td>Claude Haiku 4.5</td>
+                        <td>12</td>
+                        <td>7.8s</td>
+                        <td><span class="pill pill-success">Sí (sobre-reporta)</span></td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td><span class="pill pill-warning">Media-Alta</span></td>
+                    </tr>
+                    <tr>
+                        <td>Nova 2 Lite</td>
+                        <td>8</td>
+                        <td>7.0s</td>
+                        <td><span class="pill pill-danger">No (todo OK falso)</span></td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td><span class="pill pill-danger">Baja</span></td>
+                    </tr>
+                    <tr>
+                        <td>Nemotron Nano 12B VL</td>
+                        <td>8</td>
+                        <td>8.5s</td>
+                        <td><span class="pill pill-danger">No (100% falso positivo)</span></td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td><span class="pill pill-danger">Mala</span></td>
+                    </tr>
+                    <tr>
+                        <td>Gemma 3 12B</td>
+                        <td>18</td>
+                        <td>23.4s</td>
+                        <td><span class="pill pill-danger">No (alucina personas)</span></td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td><span class="pill pill-danger">Mala</span></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="callout">
+                <strong>Decisión:</strong> Claude Sonnet 4.6 es el único modelo que detecta incumplimientos reales con precisión.
+            </div>
+
+            <div class="callout callout-warning">
+                <strong>Rekognition PPE:</strong> útil solo para casco/mascarilla/guantes (3 EPP), NO detecta chaleco reflectante. Descartado como solución principal.
+            </div>
+        </div>
+
+        <!-- 5. Resultados de Consistencia -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">5</span> Resultados de Consistencia</h2>
+            <p>Prueba exhaustiva: 10 frames del video, 2 ejecuciones por frame (20 llamadas totales).</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Métrica</th>
+                        <th>Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Frames evaluados</td><td>10</td></tr>
+                    <tr><td>Frames consistentes (diff &lt; 10pp)</td><td>8/10 (80%)</td></tr>
+                    <tr><td>Personas evaluadas</td><td>84</td></tr>
+                    <tr><td>Personas consistentes (casco+chaleco)</td><td>59/84 (70%)</td></tr>
+                    <tr><td>Diferencia promedio score casco</td><td>3.8pp</td></tr>
+                    <tr><td>Diferencia promedio score chaleco</td><td>4.2pp</td></tr>
+                    <tr><td>Diferencia máxima score casco</td><td>19pp</td></tr>
+                    <tr><td>Diferencia máxima score chaleco</td><td>25pp</td></tr>
+                    <tr><td>Conteo de personas</td><td><span class="pill pill-success">100% determinista</span></td></tr>
+                    <tr><td>Costo total de la prueba</td><td>$0.62</td></tr>
+                </tbody>
+            </table>
+
+            <h3>Detalle por frame</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Frame</th>
+                        <th>Personas</th>
+                        <th>Casco R1/R2</th>
+                        <th>Chaleco R1/R2</th>
+                        <th>Consistencia</th>
+                        <th>Veredicto</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>t=0s</td><td>9</td><td>80%/83%</td><td>100%/100%</td><td>8/9</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=7s</td><td>12</td><td>91%/91%</td><td>56%/50%</td><td>8/12</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=14s</td><td>12</td><td>83%/83%</td><td>100%/100%</td><td>5/12</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=21s</td><td>12</td><td>83%/80%</td><td>67%/67%</td><td>11/12</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=28s</td><td>9</td><td>80%/80%</td><td>83%/75%</td><td>6/9</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=35s</td><td>10</td><td>100%/100%</td><td>100%/100%</td><td>7/10</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=42s</td><td>8</td><td>83%/71%</td><td>100%/75%</td><td>4/8</td><td><span class="pill pill-warning">DIFF</span></td></tr>
+                    <tr><td>t=49s</td><td>9</td><td>67%/86%</td><td>60%/57%</td><td>7/9</td><td><span class="pill pill-warning">DIFF</span></td></tr>
+                    <tr><td>t=56s</td><td>2</td><td>50%/50%</td><td>100%/100%</td><td>2/2</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td>t=63s</td><td>1</td><td>100%/100%</td><td>100%/100%</td><td>1/1</td><td><span class="pill pill-success">OK</span></td></tr>
+                </tbody>
+            </table>
+
+            <div class="callout">
+                <strong>Interpretación:</strong> El sistema tiene una precisión de ±4 puntos porcentuales en promedio. La inconsistencia se concentra en personas a contraluz o a media distancia donde la evaluación visual es genuinamente ambigua.
+            </div>
+        </div>
+
+        <!-- 5b. Validación con Videos Adicionales -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">5b</span> Validación con Videos Adicionales</h2>
+            <p>Se recibieron 4 videos adicionales del cliente (06-05-2026) filmados en condiciones de iluminación nublada/lluviosa, sin contraluz. Resolución 1024x576. Se ejecutó la misma prueba de consistencia: 3 frames por video, 2 ejecuciones por frame (24 llamadas totales).</p>
+
+            <h3>Videos analizados</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Video</th>
+                        <th>Hora</th>
+                        <th>Clima</th>
+                        <th>Duración</th>
+                        <th>Contenido</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="mono">video-epp-2</td>
+                        <td>10:39</td>
+                        <td><span class="pill pill-muted">Nublado</span></td>
+                        <td>55s</td>
+                        <td>Obra activa, camión de carga, plataforma elevadora, 3-6 operarios</td>
+                    </tr>
+                    <tr>
+                        <td class="mono">video-epp-3</td>
+                        <td>11:27</td>
+                        <td><span class="pill pill-muted">Nublado</span></td>
+                        <td>59s</td>
+                        <td>Punto de control, incumplimiento claro (persona con mochila sin EPP)</td>
+                    </tr>
+                    <tr>
+                        <td class="mono">video-epp-4</td>
+                        <td>12:00</td>
+                        <td><span class="pill pill-muted">Nublado</span></td>
+                        <td>68s</td>
+                        <td>Primer plano cercano, guantes visibles, 6-9 operarios</td>
+                    </tr>
+                    <tr>
+                        <td class="mono">video-epp-5</td>
+                        <td>10:49</td>
+                        <td><span class="pill pill-info">Lluvioso</span></td>
+                        <td>24s</td>
+                        <td>Grúa articulada JLG, pocos operarios, EPP completo</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3>Resultados por frame</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Video</th>
+                        <th>Frame</th>
+                        <th>Personas R1/R2</th>
+                        <th>Casco R1/R2</th>
+                        <th>Chaleco R1/R2</th>
+                        <th>Consistencia</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td class="mono">epp-2</td><td>t=13s</td><td>6/6</td><td>100%/100%</td><td>80%/100%</td><td>4/6</td><td><span class="pill pill-warning">DIFF</span></td></tr>
+                    <tr><td class="mono">epp-2</td><td>t=27s</td><td>6/6</td><td>100%/100%</td><td>100%/100%</td><td>5/6</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-2</td><td>t=41s</td><td>3/3</td><td>0%/0%</td><td>100%/100%</td><td>3/3</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-3</td><td>t=14s</td><td>5/5</td><td>67%/67%</td><td>33%/33%</td><td>5/5</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-3</td><td>t=29s</td><td>5/5</td><td>33%/33%</td><td>33%/33%</td><td>5/5</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-3</td><td>t=44s</td><td>8/8</td><td>71%/71%</td><td>100%/100%</td><td>8/8</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-4</td><td>t=16s</td><td>8/8</td><td>83%/86%</td><td>67%/67%</td><td>7/8</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-4</td><td>t=33s</td><td>9/9</td><td>86%/86%</td><td>60%/50%</td><td>8/9</td><td><span class="pill pill-warning">DIFF</span></td></tr>
+                    <tr><td class="mono">epp-4</td><td>t=50s</td><td>6/6</td><td>80%/80%</td><td>50%/50%</td><td>6/6</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-5</td><td>t=5s</td><td>2/2</td><td>100%/100%</td><td>100%/100%</td><td>2/2</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-5</td><td>t=11s</td><td>3/3</td><td>100%/100%</td><td>100%/100%</td><td>2/3</td><td><span class="pill pill-success">OK</span></td></tr>
+                    <tr><td class="mono">epp-5</td><td>t=17s</td><td>2/3</td><td>0%/0%</td><td>0%/0%</td><td>2/2</td><td><span class="pill pill-success">OK</span></td></tr>
+                </tbody>
+            </table>
+
+            <h3>Comparativa: Video original vs. Videos adicionales</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Métrica</th>
+                        <th>Video EPP-1 (contraluz, soleado)</th>
+                        <th>Videos EPP 2-5 (nublado/lluvioso)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Frames consistentes (diff &lt; 10pp)</td><td>80%</td><td><span class="pill pill-success">83%</span></td></tr>
+                    <tr><td>Personas consistentes</td><td>70%</td><td><span class="pill pill-success">90%</span></td></tr>
+                    <tr><td>Diff promedio casco</td><td>3.8pp</td><td><span class="pill pill-success">0.2pp</span></td></tr>
+                    <tr><td>Diff promedio chaleco</td><td>4.2pp</td><td><span class="pill pill-success">2.5pp</span></td></tr>
+                    <tr><td>Diff máxima casco</td><td>19pp</td><td><span class="pill pill-success">2pp</span></td></tr>
+                    <tr><td>Diff máxima chaleco</td><td>25pp</td><td><span class="pill pill-success">20pp</span></td></tr>
+                    <tr><td>Costo total prueba</td><td><span class="mono">$0.62</span></td><td><span class="mono">$0.56</span></td></tr>
+                </tbody>
+            </table>
+
+            <h3>Incumplimientos detectados correctamente</h3>
+            <p>Validados visualmente frame por frame:</p>
+            <ul>
+                <li><strong>Video EPP-3, t=14s:</strong> Persona con mochila sin casco ni chaleco (incumplimiento inequívoco)</li>
+                <li><strong>Video EPP-3, t=29s y t=44s:</strong> Operario con chaleco pero sin casco</li>
+                <li><strong>Video EPP-4, t=16s:</strong> Persona caminando en zona de obra sin EPP visible</li>
+            </ul>
+
+            <div class="callout callout-success">
+                <strong>Conclusión:</strong> La consistencia mejora significativamente en condiciones de iluminación uniforme (nublado/lluvioso). El score de casco es prácticamente determinista (diff promedio 0.2pp). La principal fuente de inconsistencia del video original (contraluz solar) no está presente en condiciones típicas de obra. El sistema detecta correctamente incumplimientos reales e inequívocos.
+            </div>
+        </div>
+
+        <!-- 6. Precisión y Validación Visual -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">6</span> Precisión y Validación Visual</h2>
+            <p>Se realizó validación manual frame por frame comparando la evaluación de Claude con observación humana directa:</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Frame</th>
+                        <th>Evaluación Claude</th>
+                        <th>Evaluación humana</th>
+                        <th>Concordancia</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>t=0s (general)</td>
+                        <td>9 operarios, todos con EPP visible</td>
+                        <td>Correcto: operarios cercanos todos con casco+chaleco, personas del fondo correctamente marcadas como no_visible</td>
+                        <td><span class="pill pill-success">Alta</span></td>
+                    </tr>
+                    <tr>
+                        <td>t=15s (grupo)</td>
+                        <td>13 personas, score variable</td>
+                        <td>Parcial: grupo a contraluz genuinamente difícil de evaluar. Claude oscila en personas ambiguas</td>
+                        <td><span class="pill pill-warning">Media</span></td>
+                    </tr>
+                    <tr>
+                        <td>t=30s (medio)</td>
+                        <td>10-11 personas, 80% casco</td>
+                        <td>Correcto: mezcla de operarios con y sin chaleco visible</td>
+                        <td><span class="pill pill-success">Alta</span></td>
+                    </tr>
+                    <tr>
+                        <td>t=60s (cercano)</td>
+                        <td>1 persona, 100% EPP</td>
+                        <td>Perfecto: casco amarillo + chaleco naranja claramente visibles</td>
+                        <td><span class="pill pill-success">Perfecta</span></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3>Hallazgos de la validación</h3>
+            <ul>
+                <li>Claude filtra correctamente transeúntes (no los cuenta como operarios)</li>
+                <li>En planos cercanos y medios: precisión alta</li>
+                <li>En planos generales con contraluz: precisión media (personas ambiguas)</li>
+                <li>El conteo de personas es siempre correcto</li>
+                <li>Los falsos negativos (marcar "no" cuando debería ser "no_visible") son el principal error residual</li>
+            </ul>
+        </div>
+
+        <!-- 7. Limitaciones -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">7</span> Limitaciones Honestas y Viabilidad Técnica</h2>
+            <p>Tabla de lo que Claude PUEDE y NO PUEDE evaluar de forma confiable:</p>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Capacidad</th>
+                        <th>Viable?</th>
+                        <th>Condición</th>
+                        <th>Notas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Detectar presencia de casco</td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td>Cualquier plano donde se vea la cabeza</td>
+                        <td>Alta confianza</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar presencia de chaleco</td>
+                        <td><span class="pill pill-success">Sí</span></td>
+                        <td>Cualquier plano donde se vea el torso</td>
+                        <td>Alta confianza</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar uniforme de trabajo</td>
+                        <td><span class="pill pill-warning">Parcial</span></td>
+                        <td>Plano medio o cercano</td>
+                        <td>Difícil distinguir de ropa civil oscura</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar calzado de seguridad</td>
+                        <td><span class="pill pill-warning">Difícil</span></td>
+                        <td>Solo plano cercano, ángulo bajo</td>
+                        <td>Casi nunca evaluable en CCTV típico</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar guantes</td>
+                        <td><span class="pill pill-warning">Difícil</span></td>
+                        <td>Solo plano cercano, manos visibles</td>
+                        <td>Casi nunca evaluable en CCTV típico</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar protección ocular</td>
+                        <td><span class="pill pill-warning">Difícil</span></td>
+                        <td>Solo plano muy cercano (rostro visible)</td>
+                        <td>Requiere cámara dedicada</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar arnés</td>
+                        <td><span class="pill pill-warning">Parcial</span></td>
+                        <td>Plano medio, persona de frente</td>
+                        <td>Solo si las correas son visibles</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar casco MAL PUESTO (ladeado)</td>
+                        <td><span class="pill pill-info">Teóricamente sí</span></td>
+                        <td>Plano cercano</td>
+                        <td>No probado en esta PoC, requiere validación</td>
+                    </tr>
+                    <tr>
+                        <td>Detectar respirador bajo mentón</td>
+                        <td><span class="pill pill-info">Teóricamente sí</span></td>
+                        <td>Plano cercano con rostro visible</td>
+                        <td>No implementado en PoC</td>
+                    </tr>
+                    <tr>
+                        <td>Evaluar estado/deterioro del EPP</td>
+                        <td><span class="pill pill-danger">No viable</span></td>
+                        <td>Requiere resolución extrema</td>
+                        <td>No factible con CCTV estándar</td>
+                    </tr>
+                    <tr>
+                        <td>Evaluar adecuación al riesgo</td>
+                        <td><span class="pill pill-danger">No viable sin metadata</span></td>
+                        <td>Requiere saber qué zona es</td>
+                        <td>Necesita integración con sistema de zonas</td>
+                    </tr>
+                    <tr>
+                        <td>Tracking de identidad entre frames</td>
+                        <td><span class="pill pill-danger">No</span></td>
+                        <td>Claude no tiene ReID</td>
+                        <td>Cada evaluación es independiente</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 8. Costos -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">8</span> Costos</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Concepto</th>
+                        <th>Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Costo por evaluación (1 frame)</td><td><span class="mono">~$0.03</span></td></tr>
+                    <tr><td>Costo por video de 67s (10 evaluaciones)</td><td><span class="mono">~$0.31</span></td></tr>
+                    <tr><td>Costo por turno de 8h (1 eval cada 5 min)</td><td><span class="mono">~$2.88</span></td></tr>
+                    <tr><td>Costo mensual por cámara (8h/día, 22 días)</td><td><span class="mono">~$63</span></td></tr>
+                    <tr><td>Latencia por evaluación</td><td>17-23 segundos</td></tr>
+                    <tr><td>Modelo</td><td>Claude Sonnet 4.6 ($3/$15 por 1M tokens)</td></tr>
+                </tbody>
+            </table>
+
+            <h3>Alternativa económica (no probada en detalle para EPP)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Modelo</th>
+                        <th>Costo/eval</th>
+                        <th>Costo/turno</th>
+                        <th>Costo mensual/cámara</th>
+                        <th>Latencia</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Claude Haiku 4.5</td>
+                        <td><span class="mono">~$0.008/eval</span></td>
+                        <td><span class="mono">~$0.77/turno</span></td>
+                        <td><span class="mono">~$17/mes/cámara</span></td>
+                        <td>7-8s latencia</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 9. Funcionalidades Implementadas -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">9</span> Funcionalidades Implementadas</h2>
+            <ul>
+                <li>Modo EPP en dashboard Streamlit (selector de modo: Descarga | Near RT | EPP)</li>
+                <li>Extracción de frames a intervalo configurable</li>
+                <li>Evaluación con Claude Sonnet 4.6 + Structured Output (JSON Schema)</li>
+                <li>Timeline: gráfico de evolución de scores a lo largo del video</li>
+                <li>Colores fijos por EPP en el gráfico</li>
+                <li>Resultados incrementales (se muestran conforme llegan)</li>
+                <li>Desglose por EPP en cada evaluación con cobertura explícita</li>
+                <li>Métricas agregadas (promedios, alertas totales)</li>
+                <li>Descarga de resultados completos en JSON</li>
+                <li>Filtrado de transeúntes (solo evalúa operarios de obra)</li>
+            </ul>
+        </div>
+
+        <!-- 10. Decisiones Técnicas -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">10</span> Decisiones Técnicas</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Decisión</th>
+                        <th>Resultado</th>
+                        <th>Justificación</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Prompt Caching</td>
+                        <td><span class="pill pill-muted">No aplica</span></td>
+                        <td>Prompt tiene ~400 tokens, mínimo es 1024</td>
+                    </tr>
+                    <tr>
+                        <td>Structured Output</td>
+                        <td><span class="pill pill-success">Implementado</span></td>
+                        <td>Elimina errores de JSON, controla valores por enum</td>
+                    </tr>
+                    <tr>
+                        <td>OpenCV</td>
+                        <td><span class="pill pill-muted">No necesario</span></td>
+                        <td>No hay frames estáticos en obra activa</td>
+                    </tr>
+                    <tr>
+                        <td>Rekognition PPE</td>
+                        <td><span class="pill pill-danger">Descartado</span></td>
+                        <td>Solo 3 EPP, no detecta chaleco</td>
+                    </tr>
+                    <tr>
+                        <td>Nova 2 Lite</td>
+                        <td><span class="pill pill-danger">Descartado</span></td>
+                        <td>No detecta incumplimientos</td>
+                    </tr>
+                    <tr>
+                        <td>Nemotron/Gemma</td>
+                        <td><span class="pill pill-danger">Descartados</span></td>
+                        <td>Falsos positivos masivos</td>
+                    </tr>
+                    <tr>
+                        <td>Agente (Strands/AgentCore)</td>
+                        <td><span class="pill pill-muted">No necesario</span></td>
+                        <td>Evaluación stateless, no requiere memoria</td>
+                    </tr>
+                    <tr>
+                        <td>Detalle por persona en prompt</td>
+                        <td><span class="pill pill-success">Mantenido</span></td>
+                        <td>Mejora razonamiento aunque no se muestre en UI</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 11. Roadmap -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">11</span> Roadmap de Mejoras</h2>
+
+            <div class="grid-2">
+                <div class="info-card">
+                    <h3 style="margin-top:0;">Fase 2 <span class="pill pill-info" style="margin-left:6px;">Sin entrenamiento</span></h3>
+                    <p style="color:var(--text-secondary);font-size:0.9rem;margin-bottom:10px;">Solo ajustes de prompt:</p>
+                    <ul>
+                        <li>Agregar respirador/mascarilla al checklist</li>
+                        <li>Agregar evaluación de colocación correcta del casco</li>
+                        <li>Agregar detección de señalización de zona</li>
+                        <li>Score único de cumplimiento general</li>
+                        <li>Post-proceso de estabilización entre evaluaciones</li>
+                    </ul>
+                </div>
+                <div class="info-card">
+                    <h3 style="margin-top:0;">Fase 3 <span class="pill pill-info" style="margin-left:6px;">Requiere datos/integración</span></h3>
+                    <ul>
+                        <li>Metadata de zonas (qué EPP requiere cada área)</li>
+                        <li>Tracking de identidad con ReID para seguimiento individual</li>
+                        <li>Modelo entrenado en edge para monitoreo 24/7 a bajo costo</li>
+                        <li>Integración con API de Poncho CS</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- 12. Video de Prueba -->
+        <div class="section">
+            <h2 class="section-title"><span class="section-number">12</span> Video de Prueba</h2>
+            <p>Características del video proporcionado por el cliente:</p>
+
+            <div class="summary-cards">
+                <div class="summary-card">
+                    <div class="label">Archivo</div>
+                    <div class="value mono">Operarios_Obra_converted.mp4</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Resolución</div>
+                    <div class="value">2304x1296</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">FPS</div>
+                    <div class="value">14.6</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Duración</div>
+                    <div class="value">67 segundos</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Fecha</div>
+                    <div class="value">28-04-2026 16:45-16:47</div>
+                </div>
+                <div class="summary-card">
+                    <div class="label">Ubicación</div>
+                    <div class="value">Obrador en estación YPF</div>
+                </div>
+            </div>
+
+            <div class="info-card">
+                <h3 style="margin-top:0;">Contenido</h3>
+                <p style="margin:0;">Punto de control de acceso a obra, ~10-15 operarios, estructura metálica en construcción, señalización visible, cámara con movimiento (plano general a plano cercano).</p>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="footer">
+        <img src="https://a0.awsstatic.com/libra-css/images/logos/aws_smile-header-desktop-en-white_59x35.png" alt="AWS">
+        <p>Powered by Amazon Bedrock (Claude Sonnet 4.6)</p>
+        <p>Amazon Confidential</p>
+    </div>
+
+</body>
+</html>

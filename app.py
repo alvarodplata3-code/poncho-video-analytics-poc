@@ -15,6 +15,7 @@ from src.analyzer import (
 )
 from src.models import CheckStatus, Scenario
 from src.notifier import get_semaphore_data
+from src.prompts import build_epp_prompt
 
 
 def get_frame_image(video_path, timestamp, width=640):
@@ -135,31 +136,50 @@ st.markdown("""
 # --- Sidebar ---
 with st.sidebar:
     st.markdown("### Configuracion")
-    mode = st.radio("Modo de analisis", ["Batch (post-descarga)", "Near Real-Time"],
-                    help="Near Real-Time simula el monitoreo en vivo de una camara")
-    scenario = st.selectbox("Escenario", ["descarga_camion", "carga_vehiculos"],
-                            format_func=lambda x: "Descarga de Camion Cisterna" if x == "descarga_camion" else "Carga de Vehiculos")
-    frame_interval = st.slider("Intervalo entre frames (seg)", 1.0, 10.0, 2.0, 0.5)
-    opencv_threshold = st.slider("Umbral cambio OpenCV", 0.01, 0.10, 0.03, 0.01)
-
-    if mode == "Near Real-Time":
-        batch_size = st.slider("Frames por lote (Claude)", 1, 20, 5,
-                               help="Near RT: lotes pequenos = alertas mas rapidas")
-        yolo_conf = st.slider("Confianza Deteccion", 0.10, 0.50, 0.25, 0.05,
-                              help="Umbral minimo de confianza para bounding boxes")
-        enable_dino = st.checkbox("Activar Grounding DINO", value=True,
-                                  help="Desactivar para video fluido sin bounding boxes")
-        speed = st.select_slider("Velocidad de reproduccion", options=[1, 2, 5, 10, "Max"], value=1,
-                                 help="1x = tiempo real, Max = lo mas rapido posible")
+    mode = st.radio("Modo de analisis", ["Batch (post-descarga)", "Near Real-Time", "EPP (Proteccion Personal)"],
+                    help="EPP: analisis de Equipo de Proteccion Personal en obradores")
+    if mode == "EPP (Proteccion Personal)":
+        epp_interval = st.slider("Intervalo entre frames (seg)", 2.0, 20.0, 5.0, 1.0,
+                                 help="Cada cuantos segundos extraer un frame")
+        epp_batch = st.slider("Frames por evaluacion", 1, 10, 1,
+                              help="Frames enviados a Claude por evaluacion")
+        epp_dino = st.checkbox("Activar Grounding DINO", value=False,
+                               help="Muestra bounding boxes de EPP detectados sobre el video")
+        if epp_dino:
+            epp_dino_conf = st.slider("Confianza DINO", 0.10, 0.50, 0.20, 0.05)
+        else:
+            epp_dino_conf = 0.20
     else:
-        batch_size = st.slider("Frames por lote", 1, 30, 20,
-                               help="Batch: lotes grandes = menor costo total")
-        skip_triage = st.checkbox("Omitir triage (Nova 2 Lite)", value=True)
+        scenario = st.selectbox("Escenario", ["descarga_camion", "carga_vehiculos"],
+                                format_func=lambda x: "Descarga de Camion Cisterna" if x == "descarga_camion" else "Carga de Vehiculos")
+        frame_interval = st.slider("Intervalo entre frames (seg)", 1.0, 10.0, 2.0, 0.5)
+        opencv_threshold = st.slider("Umbral cambio OpenCV", 0.01, 0.10, 0.03, 0.01)
+
+        if mode == "Near Real-Time":
+            batch_size = st.slider("Frames por lote (Claude)", 1, 20, 5,
+                                   help="Near RT: lotes pequenos = alertas mas rapidas")
+            yolo_conf = st.slider("Confianza Deteccion", 0.10, 0.50, 0.25, 0.05,
+                                  help="Umbral minimo de confianza para bounding boxes")
+            enable_dino = st.checkbox("Activar Grounding DINO", value=True,
+                                      help="Desactivar para video fluido sin bounding boxes")
+            speed = st.select_slider("Velocidad de reproduccion", options=[1, 2, 5, 10, "Max"], value=1,
+                                     help="1x = tiempo real, Max = lo mas rapido posible")
+        else:
+            batch_size = st.slider("Frames por lote", 1, 30, 20,
+                                   help="Batch: lotes grandes = menor costo total")
+            skip_triage = st.checkbox("Omitir triage (Nova 2 Lite)", value=True)
 
     region = st.text_input("Region AWS", value="us-east-1")
 
     st.markdown("---")
-    if mode == "Near Real-Time":
+    if mode == "EPP (Proteccion Personal)":
+        st.markdown("### Pipeline EPP")
+        st.markdown("""
+        1. Extraer frames (intervalo fijo)
+        2. **Claude Sonnet 4.6** - Deteccion EPP
+        3. Conteo + Score + Alertas
+        """)
+    elif mode == "Near Real-Time":
         st.markdown("### Arquitectura Near RT")
         st.markdown("""
         ```
@@ -321,7 +341,293 @@ if uploaded:
 
     st.session_state["video_path"] = video_path
 
-    if mode == "Near Real-Time":
+    if mode == "EPP (Proteccion Personal)":
+        # =====================================================
+        # MODO EPP - Analisis de Equipo de Proteccion Personal
+        # =====================================================
+        st.video(uploaded)
+
+        if st.button("Analizar EPP", type="primary", use_container_width=True):
+            import base64
+            import json
+
+            import boto3
+
+            status_text = st.empty()
+            progress_bar = st.progress(0)
+
+            # JSON Schema para structured output
+            epp_schema = {
+                "type": "object",
+                "properties": {
+                    "total_personas": {"type": "integer"},
+                    "personas": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "integer"},
+                                "ubicacion": {"type": "string"},
+                                "EPP01_casco": {"type": "string", "enum": ["si", "no", "no_visible"]},
+                                "EPP02_chaleco": {"type": "string", "enum": ["si", "no", "no_visible"]},
+                                "EPP03_uniforme": {"type": "string", "enum": ["si", "no", "no_visible"]},
+                                "EPP04_calzado": {"type": "string", "enum": ["si", "no", "no_visible"]},
+                                "EPP05_guantes": {"type": "string", "enum": ["si", "no", "no_visible"]},
+                                "EPP06_gafas": {"type": "string", "enum": ["si", "no", "no_visible"]},
+                                "EPP07_arnes": {"type": "string", "enum": ["si", "no", "no_aplica", "no_visible"]},
+                                "EPP08_auditiva": {"type": "string", "enum": ["si", "no", "no_visible"]}
+                            },
+                            "required": ["id", "ubicacion", "EPP01_casco", "EPP02_chaleco", "EPP03_uniforme", "EPP04_calzado", "EPP05_guantes", "EPP06_gafas", "EPP07_arnes", "EPP08_auditiva"],
+                            "additionalProperties": False
+                        }
+                    },
+                    "resumen": {
+                        "type": "object",
+                        "properties": {
+                            "con_epp_completo": {"type": "integer"},
+                            "sin_epp_o_incompleto": {"type": "integer"},
+                            "no_evaluables": {"type": "integer"},
+                            "score_casco": {"type": "number"},
+                            "score_chaleco": {"type": "number"}
+                        },
+                        "required": ["con_epp_completo", "sin_epp_o_incompleto", "no_evaluables", "score_casco", "score_chaleco"],
+                        "additionalProperties": False
+                    },
+                    "alertas": {"type": "array", "items": {"type": "string"}},
+                    "observaciones": {"type": "string"}
+                },
+                "required": ["total_personas", "personas", "resumen", "alertas", "observaciones"],
+                "additionalProperties": False
+            }
+
+            # 1. Determinar evaluaciones a hacer
+            cap = cv2.VideoCapture(video_path)
+            fps = cap.get(cv2.CAP_PROP_FPS)
+            total_frames_vid = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+            duration = total_frames_vid / fps if fps > 0 else 0
+            cap.release()
+
+            interval = epp_interval
+            eval_times = []
+            t = 0
+            while t < duration:
+                eval_times.append(t)
+                t += interval
+            num_evals = len(eval_times)
+
+            status_text.markdown(f"**{num_evals} evaluaciones programadas** (video {duration:.0f}s, cada {interval:.0f}s)")
+
+            # 2. Ejecutar evaluaciones secuenciales
+            bedrock = boto3.client('bedrock-runtime', region_name=region, verify=False)
+            prompt = build_epp_prompt()
+            timeline = []  # lista de {timestamp, result, latency, cost}
+            total_cost = 0
+            total_latency = 0
+
+            # Placeholders para resultados incrementales
+            timeline_chart_ph = st.empty()
+            dino_frame_ph = st.empty()
+            results_ph = st.empty()
+
+            cap = cv2.VideoCapture(video_path)
+            for i, eval_t in enumerate(eval_times):
+                progress_bar.progress(int((i / num_evals) * 90))
+                status_text.markdown(f"**Evaluacion {i+1}/{num_evals}** | t={fmt_time(eval_t)}")
+
+                # Extraer frame(s) para esta evaluacion
+                frames_b64 = []
+                frames_raw = []
+                for offset in range(epp_batch):
+                    frame_t = eval_t + offset * 2  # frames separados 2s dentro del batch
+                    if frame_t >= duration:
+                        break
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, int(frame_t * fps))
+                    ret, frame = cap.read()
+                    if ret:
+                        frames_raw.append(frame)
+                        _, buf = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                        frames_b64.append(base64.b64encode(buf).decode())
+
+                if not frames_b64:
+                    continue
+
+                # DINO: detectar y mostrar frame anotado
+                if epp_dino and frames_raw:
+                    from src.detector import detect_and_draw, set_preset
+                    set_preset("epp")
+                    annotated, dets = detect_and_draw(frames_raw[0], conf=epp_dino_conf)
+                    annotated_rgb = cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB)
+                    with dino_frame_ph.container():
+                        st.image(annotated_rgb, caption=f"t={fmt_time(eval_t)} | {len(dets)} detecciones DINO", use_container_width=True)
+
+                if not frames_b64:
+                    continue
+
+                # Llamar a Claude
+                content = []
+                for img in frames_b64:
+                    content.append({'image': {'format': 'jpeg', 'source': {'bytes': base64.b64decode(img)}}})
+                content.append({'text': prompt})
+
+                t_start = time.time()
+                try:
+                    response = bedrock.converse(
+                        modelId='us.anthropic.claude-sonnet-4-6',
+                        messages=[{'role': 'user', 'content': content}],
+                        inferenceConfig={'maxTokens': 4096, 'temperature': 0},
+                        outputConfig={
+                            'textFormat': {
+                                'type': 'json_schema',
+                                'structure': {
+                                    'jsonSchema': {
+                                        'schema': json.dumps(epp_schema),
+                                        'name': 'epp_analysis',
+                                        'description': 'EPP compliance analysis'
+                                    }
+                                }
+                            }
+                        }
+                    )
+                    latency = time.time() - t_start
+                    usage = response.get('usage', {})
+                    cost = (usage.get('inputTokens', 0) * 3.0 + usage.get('outputTokens', 0) * 15.0) / 1_000_000
+                    result = json.loads(response['output']['message']['content'][0]['text'])
+                except Exception as e:
+                    latency = time.time() - t_start
+                    cost = 0
+                    result = None
+
+                total_cost += cost
+                total_latency += latency
+
+                timeline.append({
+                    'timestamp': eval_t,
+                    'result': result,
+                    'latency': latency,
+                    'cost': cost
+                })
+
+                # Actualizar chart incremental
+                if result:
+                    times = [fmt_time(e['timestamp']) for e in timeline if e['result']]
+                    # Calcular score por cada EPP (% de "si" sobre evaluables, excluyendo no_visible)
+                    epp_keys = [
+                        ('EPP01_casco', 'Casco'),
+                        ('EPP02_chaleco', 'Chaleco'),
+                        ('EPP03_uniforme', 'Uniforme'),
+                        ('EPP04_calzado', 'Calzado'),
+                        ('EPP05_guantes', 'Guantes'),
+                        ('EPP06_gafas', 'Gafas'),
+                        ('EPP07_arnes', 'Arnes'),
+                        ('EPP08_auditiva', 'Auditiva'),
+                    ]
+                    # Colores fijos por EPP (siempre el mismo color para cada línea)
+                    epp_colors = {
+                        'Casco': '#22c55e',
+                        'Chaleco': '#eab308',
+                        'Uniforme': '#3b82f6',
+                        'Calzado': '#a855f7',
+                        'Guantes': '#f97316',
+                        'Gafas': '#06b6d4',
+                        'Arnes': '#ec4899',
+                        'Auditiva': '#64748b',
+                    }
+                    chart_data = {}
+                    active_colors = []
+                    for key, label in epp_keys:
+                        scores = []
+                        for e in timeline:
+                            if not e['result']:
+                                continue
+                            personas = e['result']['personas']
+                            evaluables = [p for p in personas if p.get(key) in ('si', 'no')]
+                            if evaluables:
+                                score = sum(1 for p in evaluables if p[key] == 'si') / len(evaluables) * 100
+                            else:
+                                score = None
+                            scores.append(score)
+                        if any(s is not None for s in scores):
+                            # Reemplazar None con 0 para que la línea no se corte
+                            chart_data[label] = [s if s is not None else 0 for s in scores]
+                            active_colors.append(epp_colors[label])
+                    with timeline_chart_ph.container():
+                        st.markdown("### Score EPP en el Tiempo")
+                        import pandas as pd
+                        df = pd.DataFrame(chart_data, index=times)
+                        st.line_chart(df, color=active_colors)
+
+                    # Mostrar resultados de esta evaluación incrementalmente
+                    with results_ph.container():
+                        st.markdown("### Evaluaciones")
+                        for e in timeline:
+                            if not e['result']:
+                                continue
+                            r = e['result']
+                            resumen = r['resumen']
+                            alertas = r.get('alertas', [])
+                            t_label = fmt_time(e['timestamp'])
+                            has_alerts = len(alertas) > 0
+                            label = f"t={t_label} | {r['total_personas']} personas | Casco: {resumen['score_casco']:.0f}% | Chaleco: {resumen['score_chaleco']:.0f}%"
+                            if has_alerts:
+                                label += f" | {len(alertas)} ALERTAS"
+                            with st.expander(label, expanded=has_alerts):
+                                # Desglose por EPP con cobertura
+                                personas = r.get('personas', [])
+                                epp_desglose = [
+                                    ('EPP01_casco', 'Casco de seguridad', 'rojo'),
+                                    ('EPP02_chaleco', 'Chaleco reflectante', 'rojo'),
+                                    ('EPP03_uniforme', 'Uniforme de trabajo', 'amarillo'),
+                                    ('EPP04_calzado', 'Calzado de seguridad', 'amarillo'),
+                                    ('EPP05_guantes', 'Guantes', 'amarillo'),
+                                    ('EPP06_gafas', 'Proteccion ocular', 'gris'),
+                                    ('EPP07_arnes', 'Arnes de seguridad', 'gris'),
+                                    ('EPP08_auditiva', 'Proteccion auditiva', 'gris'),
+                                ]
+                                for key, nombre, severity_color in epp_desglose:
+                                    si = sum(1 for p in personas if p.get(key) == 'si')
+                                    no = sum(1 for p in personas if p.get(key) == 'no')
+                                    nv = sum(1 for p in personas if p.get(key) in ('no_visible', 'no_aplica'))
+                                    evaluados = si + no
+                                    if evaluados > 0:
+                                        score = si / evaluados * 100
+                                        color = "verde" if score >= 80 else ("amarillo" if score >= 50 else severity_color)
+                                        st.markdown(f"""
+                                        <div style="display:flex; align-items:center; gap:8px; margin:4px 0; font-size:0.85rem;">
+                                            <span class="dot dot-{color}"></span>
+                                            <span style="width:180px;">{nombre}</span>
+                                            <strong>{score:.0f}%</strong>
+                                            <span style="color:#64748b;">({si} ok / {no} falla / {nv} no visible) — evaluado en {evaluados} de {len(personas)}</span>
+                                        </div>""", unsafe_allow_html=True)
+                                    else:
+                                        st.markdown(f"""
+                                        <div style="display:flex; align-items:center; gap:8px; margin:4px 0; font-size:0.85rem;">
+                                            <span class="dot dot-gris"></span>
+                                            <span style="width:180px;">{nombre}</span>
+                                            <span style="color:#64748b;">No evaluable (0 de {len(personas)} personas visibles)</span>
+                                        </div>""", unsafe_allow_html=True)
+                                # Alertas
+                                if alertas:
+                                    st.markdown("<div style='margin-top:10px;'></div>", unsafe_allow_html=True)
+                                    for alerta in alertas:
+                                        st.markdown(f'<div class="alert-box">{alerta}</div>', unsafe_allow_html=True)
+                                obs = r.get('observaciones', '')
+                                if obs:
+                                    st.markdown(f"<div style='margin-top:8px; color:#94a3b8; font-size:0.82rem;'>{obs}</div>", unsafe_allow_html=True)
+
+            cap.release()
+            progress_bar.progress(100)
+            status_text.markdown(f"**Completado** | {num_evals} evaluaciones | {total_latency:.1f}s total | ${total_cost:.4f}")
+
+            st.session_state["epp_timeline"] = timeline
+            st.session_state["epp_cost"] = total_cost
+            st.session_state["epp_latency"] = total_latency
+
+            # Mostrar ultima evaluacion como resultado principal
+            last_valid = next((e for e in reversed(timeline) if e['result']), None)
+            if last_valid:
+                st.session_state["epp_result"] = last_valid['result']
+
+    elif mode == "Near Real-Time":
         # =====================================================
         # MODO NEAR REAL-TIME - Video streaming con Grounding DINO
         # =====================================================
@@ -358,9 +664,10 @@ if uploaded:
         gantt_ph = st.empty()
 
         if st.button("Iniciar Monitoreo en Vivo", type="primary", use_container_width=True):
-            from src.detector import detect_and_draw, load_model
+            from src.detector import detect_and_draw, load_model, set_preset
             from src.phases import PHASES, get_active_checks
             from concurrent.futures import ThreadPoolExecutor, Future
+            set_preset("descarga")
 
             events = []
             all_analyses = []
@@ -892,8 +1199,122 @@ body{{background:#0f172a;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemF
             st.session_state["report"] = report
 
 # --- Resultados batch ---
-if mode != "Near Real-Time" and "report" in st.session_state:
+if mode != "Near Real-Time" and mode != "EPP (Proteccion Personal)" and "report" in st.session_state:
     render_batch_results(st.session_state["report"])
+
+# --- Resultados EPP ---
+elif mode == "EPP (Proteccion Personal)" and "epp_timeline" in st.session_state:
+    import json
+    timeline = st.session_state["epp_timeline"]
+    valid_evals = [e for e in timeline if e['result']]
+
+    if not valid_evals:
+        st.error("No se obtuvieron resultados validos.")
+    else:
+        # Metricas agregadas (promedios del timeline)
+        avg_casco = sum(e['result']['resumen']['score_casco'] for e in valid_evals) / len(valid_evals)
+        avg_chaleco = sum(e['result']['resumen']['score_chaleco'] for e in valid_evals) / len(valid_evals)
+        total_alertas = sum(len(e['result'].get('alertas', [])) for e in valid_evals)
+        avg_personas = sum(e['result']['total_personas'] for e in valid_evals) / len(valid_evals)
+        avg_no_eval = sum(e['result']['resumen'].get('no_evaluables', 0) for e in valid_evals) / len(valid_evals)
+
+        score_class_c = "score-high" if avg_casco >= 80 else ("score-mid" if avg_casco >= 50 else "score-low")
+        score_class_ch = "score-high" if avg_chaleco >= 80 else ("score-mid" if avg_chaleco >= 50 else "score-low")
+
+        cols = st.columns(6)
+        metrics_epp = [
+            (str(len(valid_evals)), "Evaluaciones", ""),
+            (f"{avg_personas:.0f}", "Personas (prom)", ""),
+            (f"{avg_no_eval:.0f}", "No Evaluables (prom)", ""),
+            (f"{avg_casco:.0f}%", "Score Casco (prom)", score_class_c),
+            (f"{avg_chaleco:.0f}%", "Score Chaleco (prom)", score_class_ch),
+            (str(total_alertas), "Alertas Totales", ""),
+        ]
+        for col, metric in zip(cols, metrics_epp):
+            value, label, css = metric[0], metric[1], metric[2]
+            with col:
+                st.markdown(f"""
+                <div class="metric-card">
+                    <div class="metric-value {css}">{value}</div>
+                    <div class="metric-label">{label}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        # Detalle por evaluacion (expandible)
+        st.markdown("### Evaluaciones")
+        for e in valid_evals:
+            r = e['result']
+            resumen = r['resumen']
+            alertas = r.get('alertas', [])
+            t_label = fmt_time(e['timestamp'])
+            has_alerts = len(alertas) > 0
+            label = f"t={t_label} | {r['total_personas']} personas | Casco: {resumen['score_casco']:.0f}% | Chaleco: {resumen['score_chaleco']:.0f}%"
+            if has_alerts:
+                label += f" | {len(alertas)} ALERTAS"
+
+            with st.expander(label, expanded=has_alerts):
+                personas = r.get('personas', [])
+                epp_desglose = [
+                    ('EPP01_casco', 'Casco de seguridad', 'rojo'),
+                    ('EPP02_chaleco', 'Chaleco reflectante', 'rojo'),
+                    ('EPP03_uniforme', 'Uniforme de trabajo', 'amarillo'),
+                    ('EPP04_calzado', 'Calzado de seguridad', 'amarillo'),
+                    ('EPP05_guantes', 'Guantes', 'amarillo'),
+                    ('EPP06_gafas', 'Proteccion ocular', 'gris'),
+                    ('EPP07_arnes', 'Arnes de seguridad', 'gris'),
+                    ('EPP08_auditiva', 'Proteccion auditiva', 'gris'),
+                ]
+                for key, nombre, severity_color in epp_desglose:
+                    si = sum(1 for p in personas if p.get(key) == 'si')
+                    no = sum(1 for p in personas if p.get(key) == 'no')
+                    nv = sum(1 for p in personas if p.get(key) in ('no_visible', 'no_aplica'))
+                    evaluados = si + no
+                    if evaluados > 0:
+                        score = si / evaluados * 100
+                        color = "verde" if score >= 80 else ("amarillo" if score >= 50 else severity_color)
+                        st.markdown(f"""
+                        <div style="display:flex; align-items:center; gap:8px; margin:4px 0; font-size:0.85rem;">
+                            <span class="dot dot-{color}"></span>
+                            <span style="width:180px;">{nombre}</span>
+                            <strong>{score:.0f}%</strong>
+                            <span style="color:#64748b;">({si} ok / {no} falla / {nv} no visible) — evaluado en {evaluados} de {len(personas)}</span>
+                        </div>""", unsafe_allow_html=True)
+                    else:
+                        st.markdown(f"""
+                        <div style="display:flex; align-items:center; gap:8px; margin:4px 0; font-size:0.85rem;">
+                            <span class="dot dot-gris"></span>
+                            <span style="width:180px;">{nombre}</span>
+                            <span style="color:#64748b;">No evaluable (0 de {len(personas)} personas visibles)</span>
+                        </div>""", unsafe_allow_html=True)
+                if alertas:
+                    st.markdown("<div style='margin-top:10px;'></div>", unsafe_allow_html=True)
+                    for alerta in alertas:
+                        st.markdown(f'<div class="alert-box">{alerta}</div>', unsafe_allow_html=True)
+                obs = r.get('observaciones', '')
+                if obs:
+                    st.markdown(f"<div style='margin-top:8px; color:#94a3b8; font-size:0.82rem;'>{obs}</div>", unsafe_allow_html=True)
+
+        # Metricas de ejecucion
+        st.markdown("---")
+        st.markdown(f"""
+        <div class="metric-card" style="padding:12px;">
+            <div style="color:#94a3b8; font-size:0.8rem;">Ejecucion</div>
+            <div style="font-size:0.85rem; margin-top:6px;">
+                Latencia total: {st.session_state.get('epp_latency', 0):.1f}s |
+                Costo total: ${st.session_state.get('epp_cost', 0):.4f} |
+                Modelo: Claude Sonnet 4.6 (structured output)
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        # Descargar JSON completo
+        st.download_button(
+            "Descargar Timeline Completo (JSON)",
+            data=json.dumps([{'timestamp': e['timestamp'], 'result': e['result']} for e in valid_evals], indent=2, ensure_ascii=False),
+            file_name="epp_timeline.json",
+            mime="application/json",
+            use_container_width=True,
+        )
 
 elif not uploaded:
     st.markdown("""

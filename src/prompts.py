@@ -173,3 +173,87 @@ Reglas:
 - Usa "no_aplica" si la situación del check no está ocurriendo en la escena
 - IMPORTANTE: Solo marca "no_cumple" si tienes confianza >= 0.6 de que hay una violación real y clara. Si sospechas una violación pero no puedes confirmarla visualmente (confianza < 0.6), marca como "no_visible" y explica la duda en la evidencia
 - La evidencia debe ser específica y descriptiva"""
+
+
+# --- EPP (Equipo de Protección Personal) para obradores ---
+
+EPP_CHECKS = [
+    {"id": "EPP01", "nombre": "Casco de seguridad", "prioridad": "alta",
+     "instruccion": "Detecta si la persona tiene casco de seguridad puesto correctamente. Una gorra, visera o capucha NO es casco."},
+    {"id": "EPP02", "nombre": "Chaleco reflectante / alta visibilidad", "prioridad": "alta",
+     "instruccion": "Detecta si la persona usa chaleco reflectante (naranja, amarillo o verde fluo con franjas reflectivas)."},
+    {"id": "EPP03", "nombre": "Uniforme / ropa de trabajo", "prioridad": "media",
+     "instruccion": "Detecta si la persona usa ropa de trabajo (no ropa civil). Típicamente pantalón de trabajo, camisa manga larga o mameluco."},
+    {"id": "EPP04", "nombre": "Calzado de seguridad", "prioridad": "media",
+     "instruccion": "Detecta si la persona usa calzado de seguridad (bota o zapato cerrado reforzado). Solo evaluar si los pies son visibles."},
+    {"id": "EPP05", "nombre": "Guantes de seguridad", "prioridad": "media",
+     "instruccion": "Detecta si la persona usa guantes. Solo evaluar si las manos son visibles y la persona está manipulando algo."},
+    {"id": "EPP06", "nombre": "Protección ocular (gafas/careta)", "prioridad": "media",
+     "instruccion": "Detecta si la persona usa gafas de seguridad o careta facial. Solo evaluar si el rostro es visible en plano cercano."},
+    {"id": "EPP07", "nombre": "Arnés de seguridad", "prioridad": "alta",
+     "instruccion": "Detecta si la persona usa arnés (correas sobre hombros y pecho). Solo aplica si hay trabajo en altura visible."},
+    {"id": "EPP08", "nombre": "Protección auditiva", "prioridad": "baja",
+     "instruccion": "Detecta orejeras o tapones visibles. Solo evaluar en plano cercano donde la zona auricular sea visible."},
+]
+
+
+def build_epp_prompt() -> str:
+    """Construye el prompt de análisis de EPP para obradores/obras."""
+    checks_text = ""
+    for c in EPP_CHECKS:
+        checks_text += f'\n- {c["id"]}: {c["nombre"]} [Prioridad: {c["prioridad"]}]\n  {c["instruccion"]}'
+
+    return f"""Eres un auditor experto en seguridad industrial. Analiza las imágenes de una cámara CCTV en un obrador/obra en construcción.
+
+Tu tarea: detectar las personas que son OPERARIOS DE LA OBRA y evaluar su Equipo de Protección Personal (EPP).
+
+PASO 1 — IDENTIFICAR OPERARIOS (no transeúntes):
+Solo evalúa personas que son claramente operarios o personal de obra. Indicadores:
+- Están dentro o cerca de la zona de obra (delimitada por conos, malla, vallas)
+- Usan ropa de trabajo, chaleco, casco u otro EPP
+- Están realizando tareas o en posición de trabajo
+NO evalúes: peatones en la calle, conductores pasando, personas claramente ajenas a la obra.
+
+PASO 2 — EVALUAR EPP por operario:
+{checks_text}
+
+REGLAS DE CLASIFICACIÓN (seguir estrictamente):
+- "si" = puedes VER CLARAMENTE el elemento. Debe ser inequívoco.
+- "no" = puedes ver claramente que la persona NO tiene el elemento (ej: cabeza descubierta visible, torso sin chaleco visible).
+- "no_visible" = NO puedes determinar con certeza. Usar en CUALQUIERA de estos casos:
+  * La persona está a más de ~15 metros de la cámara
+  * La parte del cuerpo relevante está oculta (detrás de vehículo, otra persona, contraluz)
+  * Hay duda razonable (podría ser casco o pelo oscuro, podría ser chaleco o reflejo)
+  * El ángulo no permite confirmar
+
+REGLA CRÍTICA: Ante la duda, SIEMPRE marca "no_visible". Es preferible sub-reportar que reportar incorrectamente. Solo marca "si" o "no" cuando tengas certeza visual clara.
+REGLA DE CERTEZA: Solo usa "no" si puedes describir exactamente QUÉ ves que demuestra la ausencia (ej: "cabeza descubierta con pelo visible", "torso con camiseta sin chaleco"). Si solo ves una silueta oscura donde no distingues detalles, eso es "no_visible", NO "no".
+REGLA DE CONTRALUZ: Si una persona está a contraluz (silueta oscura contra fondo brillante) y no puedes distinguir colores ni formas de EPP, marca TODO como "no_visible". El contraluz impide la evaluación.
+
+Responde SOLO con JSON válido con esta estructura exacta:
+{{
+  "total_personas": <int — solo operarios, no transeúntes>,
+  "personas": [
+    {{
+      "id": <int empezando en 1>,
+      "ubicacion": "<descripción breve de dónde está en la imagen>",
+      "EPP01_casco": "si|no|no_visible",
+      "EPP02_chaleco": "si|no|no_visible",
+      "EPP03_uniforme": "si|no|no_visible",
+      "EPP04_calzado": "si|no|no_visible",
+      "EPP05_guantes": "si|no|no_visible",
+      "EPP06_gafas": "si|no|no_visible",
+      "EPP07_arnes": "si|no|no_aplica|no_visible",
+      "EPP08_auditiva": "si|no|no_visible"
+    }}
+  ],
+  "resumen": {{
+    "con_epp_completo": <int personas con casco=si Y chaleco=si>,
+    "sin_epp_o_incompleto": <int personas con casco=no O chaleco=no>,
+    "no_evaluables": <int personas donde casco=no_visible Y chaleco=no_visible>,
+    "score_casco": <float 0-100, calculado como: personas con casco=si / (personas con casco=si + personas con casco=no) * 100>,
+    "score_chaleco": <float 0-100, mismo cálculo para chaleco>
+  }},
+  "alertas": ["<solo personas con casco=no o chaleco=no, con ubicación>"],
+  "observaciones": "<resumen general>"
+}}"""

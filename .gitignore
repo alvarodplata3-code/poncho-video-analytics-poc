@@ -35,3 +35,10 @@ algoritmos.pdf
 docs/Correo_PoC_Poncho_CS.html
 docs/GUIA_DEMO_CLIENTE.md
 docs/screenshots/
+
+# EPP evaluation data (videos + internal test frames)
+EPP/
+
+# Internal comparison scripts
+scripts/model_comparison.py
+scripts/model_comparison_v2.py

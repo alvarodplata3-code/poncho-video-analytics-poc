@@ -9,32 +9,67 @@ _model = None
 _processor = None
 _device = None
 
-# Prompt sent to DINO (period-separated)
-_CLASSES = [
-    "fuel tanker", "traffic cone", "person", "car",
-    "fuel hose", "diamond sign on truck", "open hatch on truck",
-    "manhole cover", "fire extinguisher", "hard hat", "safety vest",
-]
-_PROMPT = ". ".join(_CLASSES) + "."
+# --- Class presets by mode ---
 
-_COLORS = {
-    "fuel tanker": (255, 200, 0),
-    "traffic cone": (0, 165, 255),
-    "person": (0, 255, 128),
-    "car": (180, 180, 180),
-    "fuel hose": (255, 0, 128),
-    "diamond sign on truck": (0, 0, 255),
-    "open hatch on truck": (200, 160, 255),
-    "manhole cover": (0, 255, 255),
-    "fire extinguisher": (80, 80, 255),
-    "hard hat": (0, 255, 0),
-    "safety vest": (0, 230, 230),
+PRESET_DESCARGA = {
+    "classes": [
+        "fuel tanker", "traffic cone", "person", "car",
+        "fuel hose", "diamond sign on truck", "open hatch on truck",
+        "manhole cover", "fire extinguisher", "hard hat", "safety vest",
+    ],
+    "colors": {
+        "fuel tanker": (255, 200, 0),
+        "traffic cone": (0, 165, 255),
+        "person": (0, 255, 128),
+        "car": (180, 180, 180),
+        "fuel hose": (255, 0, 128),
+        "diamond sign on truck": (0, 0, 255),
+        "open hatch on truck": (200, 160, 255),
+        "manhole cover": (0, 255, 255),
+        "fire extinguisher": (80, 80, 255),
+        "hard hat": (0, 255, 0),
+        "safety vest": (0, 230, 230),
+    },
 }
+
+PRESET_EPP = {
+    "classes": [
+        "person", "helmet", "safety vest", "safety glasses",
+        "gloves", "harness", "respirator mask",
+    ],
+    "colors": {
+        "person": (0, 255, 128),
+        "helmet": (0, 255, 0),
+        "safety vest": (0, 230, 230),
+        "safety glasses": (255, 200, 0),
+        "gloves": (255, 128, 0),
+        "harness": (255, 0, 200),
+        "respirator mask": (128, 128, 255),
+    },
+}
+
 _DEFAULT_COLOR = (255, 255, 255)
 
+# Active preset (set via set_preset)
+_active_preset = PRESET_DESCARGA
+_prompt = ". ".join(_active_preset["classes"]) + "."
+
 # Cache: reuse last detections if called within interval
-_cache = {"dets": [], "time": 0}
+_cache = {"dets": [], "time": 0, "prompt": ""}
 CACHE_TTL = 0.8  # seconds - skip detection if last run was recent
+
+
+def set_preset(preset_name: str):
+    """Set the active detection preset. Options: 'descarga', 'epp'."""
+    global _active_preset, _prompt
+    if preset_name == "epp":
+        _active_preset = PRESET_EPP
+    else:
+        _active_preset = PRESET_DESCARGA
+    _prompt = ". ".join(_active_preset["classes"]) + "."
+    # Invalidate cache when preset changes
+    _cache["dets"] = []
+    _cache["time"] = 0
 
 
 def load_model():
@@ -81,7 +116,7 @@ def _iou(a, b):
 def detect(frame: np.ndarray, conf: float = 0.25) -> list[dict]:
     """Run detection. Returns list of {name, conf, bbox}. Uses cache."""
     now = time.time()
-    if now - _cache["time"] < CACHE_TTL and _cache["dets"]:
+    if now - _cache["time"] < CACHE_TTL and _cache["dets"] and _cache["prompt"] == _prompt:
         return _cache["dets"]
 
     import torch
@@ -92,7 +127,7 @@ def detect(frame: np.ndarray, conf: float = 0.25) -> list[dict]:
     image = Image.fromarray(rgb)
     h, w = frame.shape[:2]
 
-    inputs = proc(images=image, text=_PROMPT, return_tensors="pt").to(_device)
+    inputs = proc(images=image, text=_prompt, return_tensors="pt").to(_device)
     with torch.no_grad():
         outputs = model(**inputs)
 
@@ -113,16 +148,18 @@ def detect(frame: np.ndarray, conf: float = 0.25) -> list[dict]:
 
     detections = _nms(detections)
     _cache["dets"] = detections
-    _cache["time"] = time.time()  # set AFTER detection completes
+    _cache["time"] = time.time()
+    _cache["prompt"] = _prompt
     return detections
 
 
 def draw_detections(frame: np.ndarray, detections: list[dict]) -> np.ndarray:
     """Draw bounding boxes on frame. Returns annotated copy."""
     out = frame.copy()
+    colors = _active_preset["colors"]
     for d in detections:
         x1, y1, x2, y2 = d["bbox"]
-        color = _COLORS.get(d["name"], _DEFAULT_COLOR)
+        color = colors.get(d["name"], _DEFAULT_COLOR)
         label = f'{d["name"]} {d["conf"]:.0%}'
         cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
